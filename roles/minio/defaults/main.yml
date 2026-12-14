@@ -6,8 +6,9 @@ minio_group: minio-user
 # Binary installation paths and official download URLs
 minio_bin_path: /usr/local/bin/minio
 minio_mc_bin_path: /usr/local/bin/mc
-minio_binary_url: "https://min.io"
-minio_mc_url: "https://min.io"
+minio_arch: "{{ 'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64' }}"
+minio_binary_url: "https://min.io{{ minio_arch }}/minio"
+minio_mc_url: "https://min.io{{ minio_arch }}/mc"
 
 # Environment configuration and Prometheus metrics exposure
 minio_env_file: /etc/default/minio

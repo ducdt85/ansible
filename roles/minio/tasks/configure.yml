@@ -4,6 +4,7 @@
   ansible.builtin.get_url:
     url: "{{ item.url }}"
     dest: "{{ item.dest }}"
+    checksum: "sha256:{{ item.url }}.sha256sum"
     mode: "0755"
     owner: root
     group: root
