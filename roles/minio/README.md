@@ -1,37 +1,141 @@
-##  Create 2 QCOW2 Virtual Disk Images on the Host
-Run these commands on your host machine (replace <vm-name> with your actual libvirt domain name from virsh list --all, e.g., minio_minio-01):
+# MinIO Cluster Disk Setup & Deployment Guide
+
+This guide covers attaching dedicated virtual data disks to your Vagrant (KVM/libvirt) VMs and running the Ansible playbook to provision the MinIO cluster.
+
+---
+
+## Prerequisites
+
+* **Host tools**: `qemu-img` and `virsh` installed on the KVM/libvirt host.
+* **Target VMs**: Running or defined Vagrant VMs (e.g., `minio-01`, `minio-02`).
+
+> **Note:** If you are using VirtualBox instead of libvirt/KVM, use `VBoxManage createmedium disk` and `VBoxManage storageattach` rather than the `qemu-img` and `virsh` commands below.
+
+---
+
+## Step 1: Create Virtual Disk Images on the Host
+
+1. Find the exact libvirt domain name for each VM (for example, `minio_minio-01`):
+
 ```bash
-sudo qemu-img create -f qcow2 /var/lib/libvirt/images/<vm-name>-disk1.qcow2 20G
-sudo qemu-img create -f qcow2 /var/lib/libvirt/images/<vm-name>-disk2.qcow2 20G
+virsh list --all
 ```
 
-## Attach the Disks to the Running VM
-Attach both images as vdb and vdc using --persistent (so they remain attached across vagrant reload or reboots):
+2. Create two 20 GB `qcow2` disk images per VM (replace `<domain-name>` with the actual libvirt domain name):
 
 ```bash
-sudo virsh attach-disk <vm-name> \
-  --source /var/lib/libvirt/images/<vm-name>-disk1.qcow2 \
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/<domain-name>-disk1.qcow2 20G
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/<domain-name>-disk2.qcow2 20G
+```
+
+---
+
+## Step 2: Attach Disks to the VM
+
+Attach both images as `vdb` and `vdc`. Using `--persistent` ensures the disks stay attached across `vagrant reload` and VM reboots:
+
+```bash
+sudo virsh attach-disk <domain-name> \
+  --source /var/lib/libvirt/images/<domain-name>-disk1.qcow2 \
   --target vdb \
   --driver qemu \
   --subdriver qcow2 \
   --targetbus virtio \
   --persistent
 
-sudo virsh attach-disk <vm-name> \
-  --source /var/lib/libvirt/images/<vm-name>-disk2.qcow2 \
+sudo virsh attach-disk <domain-name> \
+  --source /var/lib/libvirt/images/<domain-name>-disk2.qcow2 \
   --target vdc \
   --driver qemu \
   --subdriver qcow2 \
   --targetbus virtio \
   --persistent
 ```
-Repeat steps 1 and 2 for each VM in your cluster (e.g., minio-01 and minio-02)
 
-## Verify Inside the Vagrant VM
-SSH into the VM (vagrant ssh <vm-name>) and verify the new raw block devices appear:
+Example:
 ```bash
+# Create 10G disk images
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk1.qcow2 10G
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk2.qcow2 10G
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk1.qcow2 10G
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk2.qcow2 10G
+
+# Attach disks to k8s-worker-2 (vdb and vdc)
+sudo virsh attach-disk vagrant-k8s_k8s-worker-2 \
+  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk1.qcow2 \
+  --target vdb \
+  --driver qemu \
+  --subdriver qcow2 \
+  --targetbus virtio \
+  --persistent
+
+sudo virsh attach-disk vagrant-k8s_k8s-worker-2 \
+  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk2.qcow2 \
+  --target vdc \
+  --driver qemu \
+  --subdriver qcow2 \
+  --targetbus virtio \
+  --persistent
+
+# Attach disks to k8s-worker-3 (vdb and vdc)
+sudo virsh attach-disk vagrant-k8s_k8s-worker-3 \
+  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk1.qcow2 \
+  --target vdb \
+  --driver qemu \
+  --subdriver qcow2 \
+  --targetbus virtio \
+  --persistent
+
+sudo virsh attach-disk vagrant-k8s_k8s-worker-3 \
+  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk2.qcow2 \
+  --target vdc \
+  --driver qemu \
+  --subdriver qcow2 \
+  --targetbus virtio \
+  --persistent
+```
+
+> **Important:** Repeat **Step 1** and **Step 2** for every node in your cluster (`minio-01`, `minio-02`, etc.).
+
+---
+
+## Step 3: Verify Block Devices Inside the VM
+
+SSH into each Vagrant VM and confirm the raw disks are visible:
+
+```bash
+vagrant ssh <vm-name>
 lsblk
 ```
-You should now see /dev/vdb and /dev/vdc (20G each, with no partitions or mountpoints), ready for your Ansible storage.yml role to format as XFS and mount to /mnt/disk1 and /mnt/disk2
 
-Note: If you are using VirtualBox instead of libvirt/KVM (for example, if /dev/vda came from a custom QEMU box), use VBoxManage createmedium disk and VBoxManage storageattach instead.
+Expected result:
+
+* `/dev/vdb` (`20G`) and `/dev/vdc` (`20G`) appear with no partitions or mount points.
+* These devices are now ready for Ansible (`roles/minio/tasks/storage.yml`) to format with **XFS** and mount to `/mnt/disk1` and `/mnt/disk2`.
+
+---
+
+## Step 4: Run the Ansible Playbook
+
+### Full Deployment
+
+Provision packages, firewall rules, storage mounts, and MinIO configuration:
+
+```bash
+ansible-playbook -i inventories/staging/hosts playbooks/minio.yml \
+  -Dv \
+  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+  --vault-password-file .vault_pass
+```
+
+### Configuration-Only Update
+
+Re-run only tasks tagged with `config`:
+
+```bash
+ansible-playbook -i inventories/staging/hosts playbooks/minio.yml \
+  -Dv \
+  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+  --vault-password-file .vault_pass \
+  -t "config"
+```
