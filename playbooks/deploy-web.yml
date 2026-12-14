@@ -1,0 +1,15 @@
+# ============================================================
+# playbooks/deploy-web.yml — Application deployment only
+# Usage: ansible-playbook -i inventories/production/hosts playbooks/deploy-web.yml --tags deploy
+# ============================================================
+
+---
+- name: "Deploy | Web application deployment"
+  hosts: webservers
+  become: true
+  roles:
+    - role: webserver
+      tags:
+        - deploy
+  tags:
+    - deploy

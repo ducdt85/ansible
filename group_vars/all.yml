@@ -1,0 +1,51 @@
+# ============================================================
+# group_vars/all.yml — Global defaults for all environments
+# Lowest precedence in variable hierarchy (after role defaults)
+# ============================================================
+
+# --- Environment -----------------------------------------------
+environment: "production"
+
+# --- Time / Locale ---------------------------------------------
+timezone: "UTC"
+locale_lang: "en_US.UTF-8"
+
+# --- Security --------------------------------------------------
+ssh_permit_root_login: "no"
+ssh_password_authentication: "yes"
+fail2ban_enabled: true
+
+# --- NTP -------------------------------------------------------
+chrony_servers:
+  - "pool.ntp.org"
+  - "time.cloudflare.com"
+
+# --- Logging ---------------------------------------------------
+logrotate_retention: 14
+
+# --- DNS -------------------------------------------------------
+dns_servers:
+  - "1.1.1.1"
+  - "8.8.8.8"
+
+# --- Firewall --------------------------------------------------
+firewall_default_incoming: "deny"
+firewall_default_outgoing: "allow"
+firewall_allowed_ports:
+  - "22/tcp"
+  - "80/tcp"
+  - "443/tcp"
+
+# --- Sysctl ----------------------------------------------------
+sysctl_network_tuning: true
+sysctl_memory_tuning: true
+sysctl_file_limits: true
+
+# --- Monitoring ------------------------------------------------
+prometheus_scrape_interval: "15s"
+prometheus_retention_days: 30
+
+# --- Backup ----------------------------------------------------
+backup_schedule: "0 2 * * *"
+backup_retention_days: 30
+backup_encrypt: true

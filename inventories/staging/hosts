@@ -1,0 +1,67 @@
+# ============================================================
+# Staging Inventory
+# Verify: ansible-inventory -i inventories/staging/hosts.yml --list
+# ============================================================
+---
+all:
+  children:
+    # --------------------------------------------------------
+    # Environment Top-Level Group
+    # --------------------------------------------------------
+    staging:
+      children:
+        k8s_cluster:
+        webservers:
+        databases:
+        observability:
+        proxies:
+        loadbalancers:
+
+    # --------------------------------------------------------
+    # Kubernetes Cluster
+    # --------------------------------------------------------
+    k8s_cluster:
+      children:
+        k8s_masters:
+          hosts:
+            k8s-master-1:
+              ansible_host: 192.168.56.11
+        k8s_workers:
+          hosts:
+            k8s-worker-1:
+              ansible_host: 192.168.56.21
+            k8s-worker-2:
+              ansible_host: 192.168.56.22
+            k8s-worker-3:
+              ansible_host: 192.168.56.23
+
+    # --------------------------------------------------------
+    # Application & Infrastructure Hosts
+    # --------------------------------------------------------
+    webservers:
+      hosts:
+        stg-web-01:
+          ansible_host: 192.168.56.22
+        stg-web-02:
+          ansible_host: 192.168.56.23
+
+    databases:
+      hosts:
+        stg-db-01:
+          ansible_host: 10.1.2.11
+
+    observability:
+      hosts:
+        stg-mon-01:
+          ansible_host: 10.1.3.11
+
+    proxies:
+      hosts:
+        stg-lb-01:
+          ansible_host: 10.1.4.11
+
+    # Reuses existing hosts defined above without duplicating IP variables
+    loadbalancers:
+      hosts:
+        stg-web-01:
+        stg-web-02:

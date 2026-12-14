@@ -1,0 +1,8 @@
+# ============================================================
+# roles/keepalived/handlers/main.yml — role handlers
+# ============================================================
+---
+- name: Reload keepalived
+  ansible.builtin.service:
+    name: "{{ keepalived_service_name }}"
+    state: reloaded

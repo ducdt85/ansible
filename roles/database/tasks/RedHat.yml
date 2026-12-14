@@ -1,0 +1,61 @@
+# ============================================================
+# roles/database/tasks/RedHat.yml — RHEL/Rocky/AlmaLinux/Fedora package installation
+# ============================================================
+
+---
+- name: "Database | RedHat | Install PostgreSQL repository"
+  ansible.builtin.dnf:
+    name: "https://download.postgresql.org/pub/repos/yum/reporpms/EL-{{ ansible_distribution_major_version }}-x86_64/pgdg-redhat-repo-latest.noarch.rpm"
+    state: present
+  when: db_engine == "postgresql" and ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'CentOS', 'RedHat']
+  tags:
+    - database
+    - packages
+
+- name: "Database | RedHat | Install PostgreSQL packages"
+  ansible.builtin.dnf:
+    name: "{{ postgresql_packages.RedHat }}"
+    state: present
+    enablerepo: "pgdg{{ postgresql_version }}"
+  when: db_engine == "postgresql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | RedHat | Initialize PostgreSQL database"
+  ansible.builtin.command:
+    cmd: "/usr/pgsql-{{ postgresql_version }}/bin/postgresql-{{ postgresql_version }}-setup initdb"
+    creates: "/var/lib/pgsql/{{ postgresql_version }}/data/PG_VERSION"
+  when: db_engine == "postgresql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | RedHat | Install MySQL repository"
+  ansible.builtin.dnf:
+    name: "https://dev.mysql.com/get/mysql80-community-release-el{{ ansible_distribution_major_version }}-1.noarch.rpm"
+    state: present
+  when: db_engine == "mysql" and ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'CentOS', 'RedHat']
+  tags:
+    - database
+    - packages
+
+- name: "Database | RedHat | Install MySQL packages"
+  ansible.builtin.dnf:
+    name: "{{ mysql_packages.RedHat }}"
+    state: present
+    enablerepo: "mysql80-community"
+  when: db_engine == "mysql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | RedHat | Install Python database drivers"
+  ansible.builtin.dnf:
+    name:
+      - python3-psycopg2
+      - python3-pymysql
+    state: present
+  tags:
+    - database
+    - packages

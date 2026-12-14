@@ -1,0 +1,40 @@
+
+---
+# ============================================================
+# Ansible Galaxy Collections
+# ITLabVN Ansible Automation
+# Compatible with ansible-core 2.21.x
+# ============================================================
+
+collections:
+
+  # Kubernetes automation
+  - name: kubernetes.core
+
+  # Linux / POSIX administration
+  - name: ansible.posix
+    version: ">=1.5.4"
+
+  # General-purpose modules
+  - name: community.general
+    version: ">=9.0.0"
+
+  # Certificates and cryptography
+  - name: community.crypto
+    version: ">=2.0.0"
+
+  # Docker automation
+  - name: community.docker
+    version: ">=3.0.0"
+
+  # PostgreSQL automation
+  - name: community.postgresql
+    version: ">=3.0.0"
+
+  # MySQL automation
+  - name: community.mysql
+    version: ">=5.0.0"
+
+  # Prometheus automation
+  - name: prometheus.prometheus
+    version: "0.30.2"

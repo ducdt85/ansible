@@ -1,0 +1,35 @@
+---
+- name: Wait for all nodes in cluster to be Ready
+  ansible.builtin.command:
+    cmd: kubectl wait --for=condition=Ready nodes --all --timeout=300s
+  changed_when: false
+  tags: [verify]
+
+- name: Wait for CoreDNS pods to be Ready
+  ansible.builtin.command:
+    cmd: kubectl wait --namespace kube-system --for=condition=Ready pod -l k8s-app=kube-dns --timeout=180s
+  changed_when: false
+  tags: [verify]
+
+- name: Get cluster nodes status
+  ansible.builtin.command:
+    cmd: kubectl get nodes -o wide
+  register: k8s_nodes_output
+  changed_when: false
+  tags: [verify]
+
+- name: Get all pods across namespaces
+  ansible.builtin.command:
+    cmd: kubectl get pods -A
+  register: k8s_pods_output
+  changed_when: false
+  tags: [verify]
+
+- name: Display cluster verification summary
+  ansible.builtin.debug:
+    msg:
+      - "=== CLUSTER NODES ==="
+      - "{{ k8s_nodes_output.stdout_lines }}"
+      - "=== SYSTEM & ADDON PODS ==="
+      - "{{ k8s_pods_output.stdout_lines }}"
+  tags: [verify]

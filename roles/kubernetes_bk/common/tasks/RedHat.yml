@@ -1,0 +1,68 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/RedHat.yml — RHEL/Rocky/AlmaLinux/Fedora specific tasks
+# ============================================================
+
+---
+- name: "Kubernetes | RedHat | Install dnf dependencies"
+  ansible.builtin.dnf:
+    name:
+      - curl
+      - gnupg2
+      - iproute-tc
+    state: present
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | RedHat | Add Kubernetes yum repository"
+  ansible.builtin.yum_repository:
+    name: kubernetes
+    description: Kubernetes
+    baseurl: "{{ kubernetes_repo_base.RedHat }}"
+    enabled: true
+    gpgcheck: true
+    gpgkey: "{{ kubernetes_repo_key_url.RedHat }}"
+    exclude: kubelet kubeadm kubectl
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | RedHat | Add containerd yum repository (Docker)"
+  ansible.builtin.yum_repository:
+    name: docker-ce
+    description: Docker CE
+    baseurl: "{{ containerd_repo_base.RedHat }}/$releasever/$basearch/stable"
+    enabled: true
+    gpgcheck: true
+    gpgkey: "{{ containerd_repo_key_url.RedHat }}"
+  tags:
+    - kubernetes
+    - packages
+    - containerd
+
+- name: "Kubernetes | RedHat | Install Kubernetes packages"
+  ansible.builtin.dnf:
+    name: "{{ kubernetes_packages.RedHat }}"
+    state: present
+    disable_excludes: kubernetes
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | RedHat | Install containerd"
+  ansible.builtin.dnf:
+    name: "{{ containerd_packages.RedHat }}"
+    state: present
+  tags:
+    - kubernetes
+    - packages
+    - containerd
+
+- name: "Kubernetes | RedHat | Hold Kubernetes packages"
+  ansible.builtin.command: "dnf versionlock add kubeadm kubelet kubectl"
+  when: kubernetes_hold_packages | bool
+  changed_when: false
+  failed_when: false
+  tags:
+    - kubernetes
+    - packages

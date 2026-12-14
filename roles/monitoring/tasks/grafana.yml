@@ -1,0 +1,49 @@
+# ============================================================
+# roles/monitoring/tasks/grafana.yml — Grafana deployment
+# ============================================================
+
+---
+- name: "Monitoring | Grafana | Create directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ grafana_storage_path }}"
+    - "{{ grafana_provisioning_path }}/datasources"
+    - "{{ grafana_provisioning_path }}/dashboards"
+  tags:
+    - grafana
+
+- name: "Monitoring | Grafana | Deploy datasource provisioning"
+  ansible.builtin.template:
+    src: grafana/datasources.yml.j2
+    dest: "{{ grafana_provisioning_path }}/datasources/datasources.yml"
+    mode: "0644"
+  tags:
+    - grafana
+
+- name: "Monitoring | Grafana | Deploy dashboard provisioning"
+  ansible.builtin.template:
+    src: grafana/dashboards.yml.j2
+    dest: "{{ grafana_provisioning_path }}/dashboards/dashboards.yml"
+    mode: "0644"
+  tags:
+    - grafana
+
+- name: "Monitoring | Grafana | Deploy docker-compose"
+  ansible.builtin.template:
+    src: grafana/docker-compose.yml.j2
+    dest: "{{ docker_compose_paths.grafana.project_src }}/docker-compose.yml"
+    mode: "0644"
+  tags:
+    - grafana
+
+- name: "Monitoring | Grafana | Start container"
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_compose_paths.grafana.project_src }}"
+    state: present
+  tags:
+    - grafana

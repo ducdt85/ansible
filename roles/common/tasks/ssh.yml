@@ -1,0 +1,26 @@
+# ============================================================
+# roles/common/tasks/ssh.yml — SSH hardening
+# ============================================================
+
+---
+- name: "Common | SSH | Configure sshd"
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    mode: "0644"
+    owner: root
+    group: root
+    backup: true
+  notify: Restart sshd
+  tags:
+    - security
+    - ssh
+
+- name: "Common | SSH | Ensure SSH service is running"
+  ansible.builtin.systemd:
+    name: ssh
+    state: started
+    enabled: true
+  tags:
+    - security
+    - ssh

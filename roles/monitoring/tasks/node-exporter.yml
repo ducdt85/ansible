@@ -1,0 +1,47 @@
+# ============================================================
+# roles/monitoring/tasks/node-exporter.yml — Node Exporter deployment
+# Cross-platform compatible (systemd service, not docker)
+# ============================================================
+
+---
+- name: "Monitoring | Node Exporter | Download binary"
+  ansible.builtin.get_url:
+    url: "https://github.com/prometheus/node_exporter/releases/download/{{ node_exporter_version }}/node_exporter-{{ node_exporter_version[1:] }}.linux-amd64.tar.gz"
+    dest: /tmp/node_exporter.tar.gz
+    mode: "0644"
+  tags:
+    - node-exporter
+
+- name: "Monitoring | Node Exporter | Extract binary"
+  ansible.builtin.unarchive:
+    src: /tmp/node_exporter.tar.gz
+    dest: /tmp
+    remote_src: true
+  tags:
+    - node-exporter
+
+- name: "Monitoring | Node Exporter | Install binary"
+  ansible.builtin.copy:
+    src: "/tmp/node_exporter-{{ node_exporter_version[1:] }}.linux-amd64/node_exporter"
+    dest: /usr/local/bin/node_exporter
+    mode: "0755"
+    remote_src: true
+  tags:
+    - node-exporter
+
+- name: "Monitoring | Node Exporter | Create systemd service"
+  ansible.builtin.template:
+    src: node-exporter/node_exporter.service.j2
+    dest: /etc/systemd/system/node_exporter.service
+    mode: "0644"
+  tags:
+    - node-exporter
+
+- name: "Monitoring | Node Exporter | Enable and start service"
+  ansible.builtin.systemd:
+    name: node_exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+  tags:
+    - node-exporter

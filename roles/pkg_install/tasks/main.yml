@@ -1,0 +1,20 @@
+---
+- name: Validate OS family and input parameters
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['Debian', 'RedHat', 'Suse']
+      - (pkg_install_state | default('present')) in ['present', 'latest', 'absent']
+      - (pkg_install_list | default([])) is iterable and (pkg_install_list | default([])) is not string
+      - (pkg_install_debian | default([])) is iterable and (pkg_install_debian | default([])) is not string
+      - (pkg_install_redhat | default([])) is iterable and (pkg_install_redhat | default([])) is not string
+      - (pkg_install_suse | default([])) is iterable and (pkg_install_suse | default([])) is not string
+    fail_msg: >-
+      Invalid OS family '{{ ansible_facts['os_family'] }}' or invalid package list/state variables provided.
+    quiet: true
+  tags:
+    - always
+
+- name: Include OS-specific package installation tasks
+  ansible.builtin.include_tasks: "{{ ansible_facts['os_family'] }}.yml"
+  tags:
+    - always

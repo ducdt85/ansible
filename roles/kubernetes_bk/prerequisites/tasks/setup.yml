@@ -1,0 +1,21 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/setup.yml — Gather facts and set distribution
+# ============================================================
+
+---
+- name: "Kubernetes | Gather distribution facts"
+  ansible.builtin.setup:
+    gather_subset:
+      - distribution
+      - distribution_version
+      - distribution_major_version
+      - os_family
+      - architecture
+  tags:
+    - always
+
+- name: "Kubernetes | Set distribution_family fact"
+  ansible.builtin.set_fact:
+    distribution_family: "{{ distribution_family }}"
+  tags:
+    - always

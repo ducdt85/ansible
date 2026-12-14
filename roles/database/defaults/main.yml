@@ -1,0 +1,36 @@
+# ============================================================
+# roles/database/defaults/main.yml — User-configurable defaults
+# ============================================================
+
+# --- Database Engine -------------------------------------------
+db_engine: "postgresql"  # postgresql, mysql
+
+# --- PostgreSQL ------------------------------------------------
+postgresql_version: "16"
+postgresql_max_connections: 200
+postgresql_shared_buffers: "256MB"
+postgresql_effective_cache_size: "1GB"
+postgresql_work_mem: "4MB"
+postgresql_maintenance_work_mem: "64MB"
+postgresql_max_wal_senders: 10
+postgresql_wal_keep_size: "1GB"
+postgresql_max_replication_slots: 10
+postgresql_replica_mode: "none"  # none, sync, async
+
+# --- MySQL / MariaDB -------------------------------------------
+mysql_version: "8.0"
+mysql_max_connections: 200
+mysql_innodb_buffer_pool_size: "256M"
+mysql_innodb_log_file_size: "64M"
+mysql_server_id: 1
+mysql_replica_mode: "none"  # none, sync, async
+
+# --- Application Database --------------------------------------
+db_database: "app"
+db_username: "app"
+db_password: ""
+
+# --- Backup ----------------------------------------------------
+backup_enabled: false
+backup_schedule: "0 3 * * *"
+backup_retention_days: 7

@@ -1,0 +1,26 @@
+---
+- name: Deploy Kubernetes Infrastructure via Helm
+  hosts: k8s_deployer
+  gather_facts: false
+
+  tasks:
+    - name: Deploy enabled Helm charts sequentially
+      ansible.builtin.include_role:
+        name: helm_base
+      vars:
+        helm_release_name: "{{ item.name }}"
+        helm_namespace: "{{ item.namespace }}"
+        helm_create_namespace: "{{ item.create_namespace | default(true) }}"
+        helm_repo_name: "{{ item.repo_name }}"
+        helm_repo_url: "{{ item.repo_url }}"
+        helm_chart_ref: "{{ item.chart_ref }}"
+        helm_chart_version: "{{ item.chart_version }}"
+        helm_values_template: "{{ item.values_template | default('') }}"
+        helm_wait: "{{ item.wait | default(true) }}"
+        helm_timeout: "{{ item.timeout | default('300s') }}"
+      loop: "{{ helm_releases }}"
+      loop_control:
+        label: "{{ item.name }} (v{{ item.chart_version }})"
+      when: item.enabled | default(true)
+      tags:
+        - always

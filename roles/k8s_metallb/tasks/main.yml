@@ -1,0 +1,17 @@
+---
+- name: Validate required inputs for helm_base role
+  ansible.builtin.include_tasks: assert.yml
+  tags:
+    - always
+
+- name: Deploy or upgrade Helm release
+  ansible.builtin.include_tasks: deploy.yml
+  when: helm_base_state == "present"
+  tags:
+    - helm_deploy
+
+- name: Uninstall Helm release
+  ansible.builtin.include_tasks: absent.yml
+  when: helm_base_state == "absent"
+  tags:
+    - helm_absent

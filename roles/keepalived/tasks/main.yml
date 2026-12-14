@@ -1,0 +1,18 @@
+# ============================================================
+# roles/keepalived/tasks/main.yml — main task orchestration
+# ============================================================
+---
+- name: Configure Keepalived and kernel parameters
+  ansible.builtin.import_tasks: configure.yml
+  tags:
+    - config
+    - keepalived_config
+
+- name: Manage Keepalived service state
+  ansible.builtin.service:
+    name: "{{ keepalived_service_name }}"
+    state: "{{ keepalived_service_state | default('started') }}"
+    enabled: "{{ keepalived_service_enabled | default(true) }}"
+  tags:
+    - service
+    - keepalived_service

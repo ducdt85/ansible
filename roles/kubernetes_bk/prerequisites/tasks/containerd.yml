@@ -1,0 +1,101 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/containerd.yml — Configure containerd runtime
+# ============================================================
+
+---
+- name: "Kubernetes | Containerd | Create containerd config directory"
+  ansible.builtin.file:
+    path: "{{ containerd_conf_path | dirname }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - kubernetes
+    - containerd
+
+- name: "Kubernetes | Containerd | Deploy containerd configuration"
+  ansible.builtin.template:
+    src: containerd-config.toml.j2
+    dest: "{{ containerd_conf_path }}"
+    mode: "0644"
+    owner: root
+    group: root
+  notify: Restart containerd
+  tags:
+    - kubernetes
+    - containerd
+
+- name: "Kubernetes | Containerd | Flush handlers to restart containerd"
+  ansible.builtin.meta: flush_handlers
+  tags:
+    - kubernetes
+    - containerd
+
+- name: "Kubernetes | Containerd | Ensure CNI bin directory exists"
+  ansible.builtin.file:
+    path: "{{ containerd_cni_bin_dir }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - kubernetes
+    - containerd
+    - cni
+
+- name: "Kubernetes | Containerd | Ensure CNI config directory exists"
+  ansible.builtin.file:
+    path: "{{ containerd_cni_conf_dir }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - kubernetes
+    - containerd
+    - cni
+
+- name: "Kubernetes | Containerd | Download and install CNI plugins"
+  ansible.builtin.unarchive:
+    src: "{{ cni_plugins_url }}"
+    dest: "{{ containerd_cni_bin_dir }}"
+    remote_src: true
+    creates: "{{ containerd_cni_bin_dir }}/bridge"
+  tags:
+    - kubernetes
+    - containerd
+    - cni
+
+- name: "Kubernetes | Containerd | Enable and start containerd"
+  ansible.builtin.systemd:
+    name: "{{ containerd_service }}"
+    enabled: true
+    state: started
+  ignore_errors: true
+  changed_when: false
+  tags:
+    - kubernetes
+    - containerd
+
+- name: "Kubernetes | Containerd | Wait for containerd CRI to be ready"
+  ansible.builtin.wait_for:
+    path: /run/containerd/containerd.sock
+    timeout: 60
+  ignore_errors: true
+  changed_when: false
+  tags:
+    - kubernetes
+    - containerd
+
+- name: "Kubernetes | Containerd | Verify CRI plugin is ready"
+  ansible.builtin.command: "crictl --runtime-endpoint unix:///run/containerd/containerd.sock info"
+  register: crictl_info
+  changed_when: false
+  ignore_errors: true
+  failed_when: "'RuntimeReady' not in crictl_info.stdout"
+  retries: 30
+  delay: 2
+  tags:
+    - kubernetes
+    - containerd

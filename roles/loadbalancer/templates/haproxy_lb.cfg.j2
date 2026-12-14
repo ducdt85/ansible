@@ -1,0 +1,87 @@
+# ============================================================
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+global
+    log /dev/log local0
+    log /dev/log local1 notice
+    chroot {{ haproxy_chroot_path }}
+    stats socket /run/haproxy/admin.sock mode 660 level admin expose-fd listeners
+    stats timeout 30s
+    user haproxy
+    group haproxy
+    daemon
+
+    ssl-default-bind-ciphers {{ lb_ssl_ciphers }}
+    ssl-default-bind-options {{ haproxy_ssl_options }}
+
+defaults
+    log     global
+    mode    http
+    option  httplog
+    option  dontlognull
+    option  http-server-close
+    option  forwardfor except 127.0.0.0/8
+    option  redispatch
+    retries 3
+    timeout connect {{ lb_timeout_connect }}
+    timeout client  {{ lb_timeout_client }}
+    timeout server  {{ lb_timeout_server }}
+    timeout http-request {{ haproxy_timeout_http_request }}
+    timeout http-keep-alive {{ haproxy_timeout_http_keep_alive }}
+    timeout check {{ haproxy_timeout_check }}
+    maxconn 20000
+
+listen stats
+    bind *:{{ haproxy_stats_port }}
+    mode http
+    stats enable
+    stats uri /stats
+    stats refresh 30s
+    stats auth {{ haproxy_stats_user }}:{{ haproxy_stats_password }}
+    acl network_allowed src 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+    http-request allow if network_allowed
+    http-request deny
+
+{% if lb_ssl_enabled | bool %}
+frontend https_front
+    bind *:{{ lb_bind_https_port }} ssl crt {{ haproxy_combined_pem_path }} alpn h2,http/1.1
+    mode http
+    option httplog
+    option forwardfor
+    http-request set-header X-Forwarded-Proto https
+    http-request set-header X-Forwarded-Port {{ lb_bind_https_port }}
+    default_backend web_servers
+
+frontend http_front
+    bind *:{{ lb_bind_http_port }}
+    mode http
+{% if lb_ssl_redirect | bool %}
+    http-request redirect scheme https code 301 if !{ ssl_fc }
+{% else %}
+    default_backend web_servers
+{% endif %}
+{% else %}
+frontend http_front
+    bind *:{{ lb_bind_http_port }}
+    mode http
+    option httplog
+    option forwardfor
+    default_backend web_servers
+{% endif %}
+
+backend web_servers
+    mode http
+    balance {{ lb_balance_algorithm }}
+    option httpchk
+    http-check send meth GET uri {{ lb_health_check_path }}
+    http-check expect status 200
+{% if lb_backends | length > 0 %}
+{% for srv in lb_backends %}
+    server {{ srv.name }} {{ srv.address }}:{{ srv.port | default(lb_backend_port) }} check inter {{ lb_health_check_interval }} rise {{ lb_health_check_rise }} fall {{ lb_health_check_fall }}
+{% endfor %}
+{% else %}
+{% for host in groups[lb_backend_group] | default([]) %}
+    server {{ host }} {{ hostvars[host]['ansible_host'] | default(host) }}:{{ lb_backend_port }} check inter {{ lb_health_check_interval }} rise {{ lb_health_check_rise }} fall {{ lb_health_check_fall }}
+{% endfor %}
+{% endif %}

@@ -1,0 +1,49 @@
+---
+- name: Disable swap immediately at runtime
+  ansible.builtin.command:
+    cmd: swapoff -a
+  when:
+    - k8s_disable_swap | bool
+    - ansible_swaptotal_mb > 0
+  changed_when: true
+
+- name: Remove swap entries from /etc/fstab permanently
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([^#].*?\sswap\s+.*)$'
+    replace: '# \1'
+  when: k8s_disable_swap | bool
+
+- name: Persist required kernel modules on boot
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: |
+      {% for mod in k8s_kernel_modules %}
+      {{ mod }}
+      {% endfor %}
+    mode: "0644"
+
+- name: Load required kernel modules immediately
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ k8s_kernel_modules }}"
+
+- name: Configure sysctl parameters for Kubernetes networking
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/99-kubernetes-cri.conf
+    sysctl_set: true
+    state: present
+    reload: true
+  loop: "{{ k8s_sysctl_params | dict2items }}"
+  notify: Apply sysctl settings
+
+- name: Stop and disable firewall service if requested
+  ansible.builtin.systemd_service:
+    name: "{{ 'ufw' if ansible_os_family == 'Debian' else 'firewalld' }}"
+    state: stopped
+    enabled: false
+  when: k8s_disable_firewall | bool
+  failed_when: false

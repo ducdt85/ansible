@@ -1,0 +1,18 @@
+---
+
+- name: Render Nginx load balancer configuration
+  ansible.builtin.template:
+    src: nginx_lb.conf.j2
+    dest: /etc/nginx/conf.d/loadbalancer.conf
+    mode: "0644"
+  notify: Reload loadbalancer
+
+- name: Validate full Nginx configuration before reload
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Ensure Nginx service is started
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

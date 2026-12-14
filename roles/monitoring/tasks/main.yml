@@ -1,0 +1,36 @@
+# ============================================================
+# roles/monitoring/tasks/main.yml — Prometheus + Grafana + Node Exporter
+# Cross-platform compatible (Debian, RedHat, SUSE, Arch)
+# ============================================================
+
+---
+- name: "Monitoring | Install Docker (for Prometheus/Grafana)"
+  ansible.builtin.include_tasks: docker.yml
+  tags:
+    - monitoring
+    - docker
+
+- name: "Monitoring | Deploy Prometheus"
+  ansible.builtin.include_tasks: prometheus.yml
+  tags:
+    - monitoring
+    - prometheus
+
+- name: "Monitoring | Deploy Grafana"
+  ansible.builtin.include_tasks: grafana.yml
+  tags:
+    - monitoring
+    - grafana
+
+- name: "Monitoring | Deploy Node Exporter on all hosts"
+  ansible.builtin.include_tasks: node-exporter.yml
+  tags:
+    - monitoring
+    - node-exporter
+
+- name: "Monitoring | Deploy Alertmanager"
+  ansible.builtin.include_tasks: alertmanager.yml
+  when: alertmanager_enabled | default(false)
+  tags:
+    - monitoring
+    - alertmanager

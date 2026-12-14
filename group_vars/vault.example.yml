@@ -1,0 +1,46 @@
+# ============================================================
+# group_vars/vault.example.yml — EXAMPLE vault structure
+# Copy to vault.yml and encrypt with: ansible-vault encrypt vault.yml
+# ============================================================
+
+# Database
+db_password: "your-secure-db-password-here"
+
+# Application
+app_key: "base64:your-32-char-app-key-here"
+app_name: "MyApp"
+
+# Monitoring
+grafana_admin_password: "secure-grafana-password"
+prometheus_retention_days: 30
+
+# SSL / Let's Encrypt
+letsencrypt_email: "admin@example.com"
+ssl_provider: "letsencrypt"  # or "custom"
+# ssl_cert_source: "files/example.com.crt"
+# ssl_key_source: "files/example.com.key"
+
+# Load balancer
+haproxy_stats_password: "secure-stats-password"
+
+# Email
+mail_host: "smtp.example.com"
+mail_port: 587
+mail_username: "noreply@example.com"
+mail_password: "mail-password"
+mail_encryption: "tls"
+mail_from_address: "noreply@example.com"
+
+# Redis (if used)
+redis_password: "redis-password"
+
+# AWS / S3 (if used)
+aws_access_key_id: "AKIA..."
+aws_secret_access_key: "secret..."
+aws_default_region: "us-east-1"
+aws_bucket: "my-app-bucket"
+
+# Deploy SSH keys (public keys for deploy user)
+deploy_ssh_keys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA... user@laptop"
+  - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ... ci@github"

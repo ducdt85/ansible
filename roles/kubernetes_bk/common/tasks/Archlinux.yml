@@ -1,0 +1,39 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/Archlinux.yml — Arch Linux specific tasks
+# ============================================================
+
+---
+- name: "Kubernetes | Archlinux | Update pacman cache"
+  ansible.builtin.pacman:
+    update_cache: true
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | Archlinux | Install Kubernetes packages"
+  ansible.builtin.pacman:
+    name: "{{ kubernetes_packages.Archlinux }}"
+    state: present
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | Archlinux | Install containerd"
+  ansible.builtin.pacman:
+    name: "{{ containerd_packages.Archlinux }}"
+    state: present
+  tags:
+    - kubernetes
+    - packages
+    - containerd
+
+- name: "Kubernetes | Archlinux | Hold Kubernetes packages (IgnorePkg)"
+  ansible.builtin.lineinfile:
+    path: /etc/pacman.conf
+    regexp: '^IgnorePkg'
+    line: 'IgnorePkg = kubeadm kubelet kubectl'
+    state: present
+  when: kubernetes_hold_packages | bool
+  tags:
+    - kubernetes
+    - packages

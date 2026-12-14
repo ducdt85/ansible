@@ -1,0 +1,38 @@
+# ============================================================
+# roles/common/templates/nftables.conf.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+#!/usr/sbin/nft -f
+
+flush ruleset
+
+table inet filter {
+    chain input {
+        type filter hook input priority 0; policy {{ firewall_default_incoming }};
+        iifname "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+        # ICMP
+        ip protocol icmp accept
+        ip6 nexthdr icmpv6 accept
+        # SSH
+        tcp dport 22 accept
+        # HTTP/HTTPS
+        tcp dport { 80, 443 } accept
+        # Custom allowed ports
+        {% for port in firewall_allowed_ports %}
+        {% if port != '22/tcp' and port != '80/tcp' and port != '443/tcp' %}
+        tcp dport {{ port.split('/')[0] }} accept
+        {% endif %}
+        {% endfor %}
+    }
+
+    chain forward {
+        type filter hook forward priority 0; policy {{ firewall_default_incoming }};
+    }
+
+    chain output {
+        type filter hook output priority 0; policy {{ firewall_default_outgoing }};
+    }
+}

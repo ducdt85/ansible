@@ -1,0 +1,47 @@
+# ============================================================
+# roles/monitoring/meta/main.yml — role dependencies & metadata
+# ============================================================
+
+galaxy_info:
+  author: Platform Team
+  description: Prometheus + Grafana + Node Exporter monitoring stack (cross-platform)
+  company: Example Corp
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - "22.04"
+        - "24.04"
+    - name: Debian
+      versions:
+        - "12"
+    - name: Rocky
+      versions:
+        - "9"
+    - name: AlmaLinux
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - "39"
+        - "40"
+    - name: openSUSE Leap
+      versions:
+        - "15.5"
+    - name: SLES
+      versions:
+        - "15"
+    - name: Archlinux
+      versions:
+        - "rolling"
+  galaxy_tags:
+    - monitoring
+    - prometheus
+    - grafana
+    - node-exporter
+    - observability
+    - cross-platform
+
+dependencies:
+  - role: common

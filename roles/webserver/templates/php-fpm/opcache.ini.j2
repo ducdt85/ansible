@@ -1,0 +1,36 @@
+# ============================================================
+# roles/webserver/templates/php-fpm/opcache.ini.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+[opcache]
+; Enable OPcache
+opcache.enable = 1
+opcache.enable_cli = 1
+
+; Memory
+opcache.memory_consumption = 256
+opcache.interned_strings_buffer = 16
+opcache.max_accelerated_files = 20000
+
+; Performance
+opcache.max_wasted_percentage = 10
+opcache.use_cwd = 1
+opcache.validate_timestamps = 1
+opcache.revalidate_freq = 2
+opcache.revalidate_path = 0
+opcache.save_comments = 1
+opcache.fast_shutdown = 1
+opcache.enable_file_override = 0
+opcache.optimization_level = 0x7FFEBFFF
+
+; Huge pages (if available)
+opcache.huge_code_pages = 1
+
+; Preload (optional, requires PHP 8.0+)
+; opcache.preload = /var/www/{{ web_domain }}/preload.php
+; opcache.preload_user = www-data
+
+; JIT (PHP 8.0+)
+opcache.jit = tracing
+opcache.jit_buffer_size = 64M

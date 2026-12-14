@@ -1,0 +1,39 @@
+---
+- name: Deploy Production Kubernetes Cluster
+  hosts: k8s_cluster
+  become: true
+  gather_facts: true
+
+  vars:
+    # Phiên bản & Mạng cốt lõi
+    k8s_version: "1.37"
+    k8s_patch_version: "1.37.4-1.1"
+    k8s_pod_subnet: "10.244.0.0/16"
+    k8s_service_subnet: "10.96.0.0/12"
+    # Điền IP/Domain LoadBalancer (HAProxy/Keepalived/AWS NLB) nếu có nhiều hơn 1 Master
+    k8s_control_plane_endpoint: ""
+
+    # Chọn CNI Plugin: cilium | calico | flannel
+    k8s_cni_plugin: "calico"
+
+    k8s_cilium_version: "1.20.5"
+    k8s_calico_version: "v3.33.0"
+    k8s_calico_ip_autodetect: "cidr=192.168.121.0/24"
+
+    cni_flannel_url: "https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml"
+    cni_calico_url: "https://raw.githubusercontent.com/projectcalico/calico/{{ k8s_calico_version }}/manifests/calico.yaml"
+    cni_cilium_url: "https://github.com{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}.tar.gz"
+
+    # Bật/tắt các Addons đi kèm
+    k8s_addons:
+      metrics_server: false
+      metallb: false
+      ingress_nginx: false
+      cert_manager: false
+      longhorn: false
+
+    # Dải IP cấp cho MetalLB (khớp với dải LAN nội bộ của bạn)
+    k8s_metallb_ip_range: "192.168.1.240-192.168.1.250"
+
+  roles:
+    - role: kubernetes

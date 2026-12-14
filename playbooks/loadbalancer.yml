@@ -1,0 +1,7 @@
+- hosts: loadbalancers
+  become: true
+  gather_facts: true
+  roles:
+    - role: loadbalancer
+      vars:
+        lb_provider: "haproxy" # haproxy/nginx

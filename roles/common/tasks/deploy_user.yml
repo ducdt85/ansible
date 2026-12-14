@@ -1,0 +1,64 @@
+# ============================================================
+# roles/common/tasks/deploy_user.yml — create deploy user & SSH
+# ============================================================
+
+---
+- name: "Common | Deploy user | Create deploy group"
+  ansible.builtin.group:
+    name: "{{ deploy_group }}"
+    state: present
+    system: true
+  tags:
+    - users
+
+- name: "Common | Deploy user | Create deploy user"
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    groups: "sudo"
+    shell: "{{ deploy_shell }}"
+    create_home: true
+    home: "{{ deploy_home }}"
+    password: "!"
+  tags:
+    - users
+
+- name: "Common | Deploy user | Add SSH authorized keys"
+  ansible.builtin.authorized_key:
+    user: "{{ deploy_user }}"
+    state: present
+    key: "{{ item }}"
+  loop: "{{ deploy_ssh_keys | default([]) }}"
+  tags:
+    - users
+
+- name: "Common | Deploy user | Configure passwordless sudo"
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ deploy_user }}"
+    content: "{{ deploy_user }} ALL=(ALL) NOPASSWD:ALL"
+    mode: "0440"
+    validate: "visudo -cf %s"
+  tags:
+    - users
+
+- name: "Common | Deploy user | Ensure .ssh directory exists"
+  ansible.builtin.file:
+    path: "{{ deploy_home }}/.ssh"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    mode: "0700"
+  tags:
+    - users
+
+- name: "Common | Deploy user | Set known_hosts (optional)"
+  ansible.builtin.lineinfile:
+    path: "{{ deploy_home }}/.ssh/known_hosts"
+    line: "{{ item }}"
+    create: true
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    mode: "0644"
+  loop: "{{ deploy_known_hosts | default([]) }}"
+  tags:
+    - users

@@ -1,0 +1,72 @@
+# ============================================================
+# roles/database/templates/mysql/mysqld.cnf.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+[mysqld]
+# Connection settings
+bind-address = 0.0.0.0
+port = 3306
+max_connections = {{ db_max_connections | default(200) }}
+max_connect_errors = 1000000
+connect_timeout = 10
+
+# Memory settings
+innodb_buffer_pool_size = {{ db_innodb_buffer_pool_size | default('256M') }}
+innodb_log_file_size = {{ db_innodb_log_file_size | default('64M') }}
+innodb_log_buffer_size = 16M
+innodb_flush_log_at_trx_commit = 2
+innodb_flush_method = O_DIRECT
+innodb_file_per_table = 1
+innodb_read_io_threads = 4
+innodb_write_io_threads = 4
+
+# Query cache (disabled in 8.0)
+query_cache_type = 0
+query_cache_size = 0
+
+# Logging
+log_error = /var/log/mysql/error.log
+slow_query_log = 1
+slow_query_log_file = /var/log/mysql/slow.log
+long_query_time = 2
+log_queries_not_using_indexes = 0
+
+# Binary logging (for replication)
+log_bin = /var/log/mysql/binlog
+binlog_format = ROW
+expire_logs_days = 7
+max_binlog_size = 100M
+server_id = {{ db_server_id | default(1) }}
+
+# Replication settings
+{% if db_replica_mode == "sync" or db_replica_mode == "async" %}
+gtid_mode = ON
+enforce_gtid_consistency = ON
+log_slave_updates = 1
+{% endif %}
+
+# Character set
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
+
+# Performance
+tmp_table_size = 64M
+max_heap_table_size = 64M
+table_open_cache = 4000
+thread_cache_size = 50
+sort_buffer_size = 2M
+read_buffer_size = 2M
+read_rnd_buffer_size = 2M
+join_buffer_size = 2M
+
+# Security
+local_infile = 0
+skip_name_resolve = 1
+sql_mode = "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION"
+
+[client]
+default-character-set = utf8mb4
+
+[mysql]
+default-character-set = utf8mb4

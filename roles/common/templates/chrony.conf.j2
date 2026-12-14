@@ -1,0 +1,29 @@
+# ============================================================
+# roles/common/templates/chrony.conf.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+{% for server in chrony_servers %}
+pool {{ server }} iburst
+{% endfor %}
+
+# Allow local network
+allow 10.0.0.0/8
+allow 172.16.0.0/12
+allow 192.168.0.0/16
+
+# Record the rate at which the system clock gains/losses time.
+driftfile /var/lib/chrony/drift
+
+# Enable kernel synchronisation (every 11 minutes).
+makestep 1.0 3
+
+# Real-time clock.
+rtcsync
+
+# Step the system clock instead of slewing it if the adjustment is larger than
+# one second, but only in the first three clock updates.
+makestep 1.0 3
+
+# Log sources statistics.
+log tracking measurements statistics

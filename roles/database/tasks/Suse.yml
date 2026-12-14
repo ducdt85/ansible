@@ -1,0 +1,22 @@
+# ============================================================
+# roles/database/tasks/Suse.yml — SUSE/openSUSE package installation
+# ============================================================
+
+---
+- name: "Database | SUSE | Install PostgreSQL packages"
+  community.general.zypper:
+    name: "{{ postgresql_packages.Suse }}"
+    state: present
+  when: db_engine == "postgresql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | SUSE | Install MySQL packages"
+  community.general.zypper:
+    name: "{{ mysql_packages.Suse }}"
+    state: present
+  when: db_engine == "mysql"
+  tags:
+    - database
+    - packages

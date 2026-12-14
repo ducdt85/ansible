@@ -1,0 +1,48 @@
+# ============================================================
+# roles/webserver/tasks/main.yml — Nginx + PHP-FPM
+# Cross-platform compatible (Debian, RedHat, SUSE, Arch)
+# ============================================================
+
+---
+- name: "Webserver | Include OS-specific package tasks"
+  ansible.builtin.include_tasks: "{{ distribution_family }}.yml"
+  tags:
+    - webserver
+    - packages
+
+- name: "Webserver | Configure Nginx"
+  ansible.builtin.include_tasks: nginx.yml
+  tags:
+    - webserver
+    - nginx
+
+- name: "Webserver | Configure PHP-FPM"
+  ansible.builtin.include_tasks: php-fpm.yml
+  tags:
+    - webserver
+    - php
+
+- name: "Webserver | Deploy application"
+  ansible.builtin.include_tasks: app.yml
+  tags:
+    - webserver
+    - deploy
+
+- name: "Webserver | Configure SSL certificates"
+  ansible.builtin.include_tasks: ssl.yml
+  when: ssl_enabled | default(true) and ssl_provider != "none"
+  tags:
+    - webserver
+    - ssl
+
+- name: "Webserver | Configure log rotation"
+  ansible.builtin.include_tasks: logrotate.yml
+  tags:
+    - webserver
+    - logging
+
+- name: "Webserver | Verify services"
+  ansible.builtin.include_tasks: verify.yml
+  tags:
+    - webserver
+    - verify

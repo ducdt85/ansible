@@ -1,0 +1,109 @@
+# ============================================================
+# roles/kubernetes/base/tasks/control_plane/init.yml — Initialize control plane with kubeadm
+# ============================================================
+
+---
+- name: "Kubernetes | Control Plane | Check if already initialized"
+  ansible.builtin.stat:
+    path: /etc/kubernetes/admin.conf
+  register: k8s_initialized
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Generate kubeadm bootstrap token"
+  ansible.builtin.command: "kubeadm token generate"
+  register: kubeadm_token_generated
+  changed_when: true
+  when: not k8s_initialized.stat.exists
+  run_once: true
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Set kubeadm_token fact"
+  ansible.builtin.set_fact:
+    kubeadm_token: "{{ kubeadm_token_generated.stdout }}"
+  when: not k8s_initialized.stat.exists
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Generate kubeadm init config"
+  ansible.builtin.template:
+    src: kubeadm-config.yaml.j2
+    dest: "{{ kubeadm_conf_path }}"
+    mode: "0644"
+    owner: root
+    group: root
+  when: not k8s_initialized.stat.exists
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Validate kubeadm config"
+  ansible.builtin.command: "kubeadm config images pull --config {{ kubeadm_conf_path }}"
+  when: not k8s_initialized.stat.exists and kubeadm_config_validate | bool
+  changed_when: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Initialize control plane with kubeadm"
+  ansible.builtin.command: "kubeadm init --config {{ kubeadm_conf_path }} --upload-certs"
+  when: not k8s_initialized.stat.exists
+  register: kubeadm_init
+  changed_when: "'Your Kubernetes control-plane has initialized successfully' in kubeadm_init.stdout"
+  failed_when: kubeadm_init.rc != 0 and 'already initialized' not in kubeadm_init.stderr
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Wait for kubelet to be ready"
+  ansible.builtin.wait_for:
+    path: /etc/kubernetes/admin.conf
+    timeout: 120
+  when: inventory_hostname == groups['k8s_control_plane'][0]
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Wait for API server to respond"
+  ansible.builtin.uri:
+    url: "https://{{ control_plane_endpoint }}:{{ control_plane_endpoint_port }}/healthz"
+    validate_certs: false
+    status_code: 200
+    return_content: true
+  register: api_health
+  until: "'ok' in api_health.content"
+  retries: 30
+  delay: 10
+  delegate_to: localhost
+  run_once: true
+  when: inventory_hostname == groups['k8s_control_plane'][0]
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Mark control plane as initialized"
+  ansible.builtin.file:
+    path: /etc/kubernetes/.initialized
+    state: touch
+    mode: "0644"
+  when: inventory_hostname == groups['k8s_control_plane'][0]
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap

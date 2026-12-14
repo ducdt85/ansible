@@ -1,0 +1,40 @@
+# ============================================================
+# roles/kubernetes/base/tasks/control_plane/upload_config.yml — Upload kubeadm config ConfigMaps
+# ============================================================
+
+---
+- name: "Kubernetes | Control Plane | Upload kubeadm config ConfigMap"
+  ansible.builtin.command: "kubeadm init phase upload-config kubeadm --config {{ kubeadm_conf_path }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/super-admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  changed_when: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Upload kubelet config ConfigMap"
+  ansible.builtin.command: "kubeadm init phase upload-config kubelet --config {{ kubeadm_conf_path }}"
+  environment:
+    KUBECONFIG: /etc/kubernetes/super-admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  changed_when: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Create bootstrap token and cluster-info ConfigMap"
+  ansible.builtin.command: "kubeadm init phase bootstrap-token"
+  environment:
+    KUBECONFIG: /etc/kubernetes/super-admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  changed_when: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap

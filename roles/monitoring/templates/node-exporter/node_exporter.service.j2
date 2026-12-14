@@ -1,0 +1,21 @@
+# ============================================================
+# roles/monitoring/templates/node-exporter/node_exporter.service.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+[Unit]
+Description=Prometheus Node Exporter
+After=network.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/node_exporter \
+    --collector.systemd \
+    --collector.processes \
+    --collector.filesystem.ignored-mount-points='^/(sys|proc|dev|run|snap)($|/)'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,51 @@
+# ============================================================
+# Production Kubernetes Cluster Variables
+# ============================================================
+
+# --- Kubernetes Version ---
+kubernetes_version: "1.30.0"
+kubernetes_repo_version: "v1.30"
+
+# --- Control Plane Endpoint ---
+# For production HA, use a load balancer VIP in front of control plane nodes
+control_plane_endpoint: "k8s-api.example.com"
+control_plane_endpoint_port: 6443
+
+# --- CNI Configuration ---
+cni: "calico"
+calico_version: "v3.28"
+calico_ipv4pool_cidr: "10.244.0.0/16"
+calico_ipv4pool_ipip_mode: "Always"
+calico_vxlan_mode: "Never"
+calico_mtu: 1440
+calico_typha_enabled: false
+calico_typha_replicas: 3
+
+# --- Network CIDRs ---
+pod_network_cidr: "10.244.0.0/16"
+service_cidr: "10.96.0.0/12"
+dns_domain: "cluster.local"
+
+# --- Add-ons ---
+metrics_server_enabled: true
+local_path_provisioner_enabled: true
+nginx_ingress_enabled: true
+cert_manager_enabled: true
+
+# --- Certificate Configuration ---
+# Extra SANs for API server certificate (match inventory hostnames/IPs)
+cert_extra_sans:
+  - "k8s-api.example.com"
+  - "k8s-cp-01"
+  - "k8s-cp-02"
+  - "k8s-cp-03"
+  - "10.0.1.21"
+  - "10.0.1.22"
+  - "10.0.1.23"
+
+# --- Feature Gates ---
+feature_gates:
+  RotateKubeletServerCertificate: true
+
+# --- Package Management ---
+kubernetes_hold_packages: true

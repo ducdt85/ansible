@@ -1,0 +1,75 @@
+# ============================================================
+# roles/webserver/tasks/RedHat.yml — RHEL/Rocky/AlmaLinux/Fedora package installation
+# ============================================================
+
+---
+- name: "Webserver | RedHat | Enable EPEL repository"
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+  when: ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'CentOS', 'RedHat']
+  tags:
+    - packages
+
+- name: "Webserver | RedHat | Enable Remi PHP repository"
+  ansible.builtin.dnf:
+    name:
+      - "https://rpms.remirepo.net/enterprise/remi-release-{{ ansible_distribution_major_version }}.rpm"
+    state: present
+  when: ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'CentOS', 'RedHat']
+  tags:
+    - packages
+
+- name: "Webserver | RedHat | Enable Remi PHP repository (Fedora)"
+  ansible.builtin.dnf:
+    name:
+      - "https://rpms.remirepo.net/fedora/remi-release-{{ ansible_distribution_major_version }}.rpm"
+    state: present
+  when: ansible_facts['distribution'] == 'Fedora'
+  tags:
+    - packages
+
+- name: "Webserver | RedHat | Enable Nginx official repository"
+  ansible.builtin.dnf:
+    name: "https://nginx.org/packages/{{ 'rhel' if ansible_facts['distribution'] != 'Fedora' else 'fedora' }}/{{ ansible_distribution_major_version }}/noarch/rpm/nginx-release-{{ ansible_distribution_major_version }}-0.el{{ ansible_distribution_major_version }}.ngx.noarch.rpm"
+    state: present
+  when: nginx_use_official_repo | default(true)
+  tags:
+    - packages
+
+- name: "Webserver | RedHat | Install Nginx"
+  ansible.builtin.dnf:
+    name: "{{ nginx_packages.RedHat }}"
+    state: present
+    enablerepo: "nginx"
+  tags:
+    - packages
+    - nginx
+
+- name: "Webserver | RedHat | Install PHP and extensions"
+  ansible.builtin.dnf:
+    name: "{{ php_packages.RedHat }}"
+    state: present
+    enablerepo: "remi,remi-php{{ php_version | regex_replace('\\.', '') }}"
+  tags:
+    - packages
+    - php
+
+- name: "Webserver | RedHat | Install Certbot"
+  ansible.builtin.dnf:
+    name: "{{ certbot_packages.RedHat }}"
+    state: present
+    enablerepo: "epel"
+  when: ssl_provider == "letsencrypt"
+  tags:
+    - packages
+    - ssl
+
+- name: "Webserver | RedHat | Install Composer globally"
+  ansible.builtin.get_url:
+    url: https://getcomposer.org/composer-stable.phar
+    dest: /usr/local/bin/composer
+    mode: "0755"
+  tags:
+    - packages
+    - deploy

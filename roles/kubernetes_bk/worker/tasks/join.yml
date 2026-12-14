@@ -1,0 +1,51 @@
+# ============================================================
+# roles/kubernetes/base/tasks/workers/join.yml — Join worker nodes to cluster
+# ============================================================
+
+---
+- name: "Kubernetes | Workers | Check if already joined"
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+  tags:
+    - kubernetes
+    - workers
+    - join
+
+- name: "Kubernetes | Workers | Join node to cluster"
+  ansible.builtin.command: "{{ kubeadm_join_cmd }}"
+  when: not kubelet_conf.stat.exists
+  register: kubeadm_join
+  timeout: "{{ kubeadm_timeout }}"
+  changed_when: "'This node has joined the cluster' in kubeadm_join.stdout"
+  failed_when: kubeadm_join.rc != 0 and 'already joined' not in kubeadm_join.stderr
+  tags:
+    - kubernetes
+    - workers
+    - join
+
+- name: "Kubernetes | Workers | Ensure containerd CRI is ready on worker"
+  ansible.builtin.command: "crictl --runtime-endpoint unix:///run/containerd/containerd.sock info"
+  register: crictl_info
+  changed_when: false
+  failed_when: "'RuntimeReady' not in crictl_info.stdout"
+  retries: 30
+  delay: 2
+  tags:
+    - kubernetes
+    - workers
+    - join
+    - containerd
+
+- name: "Kubernetes | Workers | Wait for node to be Ready"
+  kubernetes.core.k8s_wait:
+    name: "{{ inventory_hostname }}"
+    kind: Node
+    condition: Ready
+    timeout: "{{ kubernetes_verify_node_timeout }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  tags:
+    - kubernetes
+    - workers
+    - join

@@ -1,0 +1,47 @@
+# ============================================================
+# playbooks/site.yml — Main entry point for full stack deployment
+# Usage: ansible-playbook -i inventories/production/hosts playbooks/site.yml
+# ============================================================
+
+---
+- name: "Playbook | Common baseline for all hosts"
+  hosts: all
+  become: true
+  roles:
+    - role: common
+      tags:
+        - common
+        - baseline
+
+- name: "Playbook | Web servers"
+  hosts: webservers
+  become: true
+  roles:
+    - role: webserver
+      tags:
+        - webserver
+        - deploy
+
+- name: "Playbook | Database servers"
+  hosts: databases
+  become: true
+  roles:
+    - role: database
+      tags:
+        - database
+
+- name: "Playbook | Monitoring"
+  hosts: observability
+  become: true
+  roles:
+    - role: monitoring
+      tags:
+        - monitoring
+
+- name: "Playbook | Load balancers"
+  hosts: proxies
+  become: true
+  roles:
+    - role: loadbalancer
+      tags:
+        - loadbalancer

@@ -1,0 +1,37 @@
+---
+- name: Install Kubernetes packages on Debian/Ubuntu
+  ansible.builtin.apt:
+    name:
+      - "kubelet={{ k8s_patch_version }}"
+      - "kubeadm={{ k8s_patch_version }}"
+      - "kubectl={{ k8s_patch_version }}"
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == 'Debian'
+  notify: Restart kubelet
+
+- name: Hold Kubernetes packages on Debian/Ubuntu
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - kubelet
+    - kubeadm
+    - kubectl
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install Kubernetes packages on RedHat family
+  ansible.builtin.dnf:
+    name:
+      - "kubelet-{{ k8s_patch_version.split('-')[0] }}"
+      - "kubeadm-{{ k8s_patch_version.split('-')[0] }}"
+      - "kubectl-{{ k8s_patch_version.split('-')[0] }}"
+    disable_excludes: kubernetes
+    state: present
+  when: ansible_facts['os_family'] == 'RedHat'
+  notify: Restart kubelet
+
+- name: Enable kubelet service
+  ansible.builtin.systemd_service:
+    name: kubelet
+    enabled: true

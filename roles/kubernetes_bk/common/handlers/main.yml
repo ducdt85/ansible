@@ -1,0 +1,43 @@
+# ============================================================
+# roles/kubernetes/base/handlers/main.yml — Service handlers
+# Triggered by notify: from tasks
+# ============================================================
+
+---
+- name: Restart containerd
+  ansible.builtin.systemd:
+    name: "{{ containerd_service }}"
+    state: restarted
+    enabled: true
+    daemon_reload: true
+  ignore_errors: true
+  changed_when: false
+  tags: [containerd]
+
+- name: Restart kubelet
+  ansible.builtin.systemd:
+    name: "{{ kubelet_service }}"
+    state: restarted
+    enabled: true
+    daemon_reload: true
+
+- name: Reload sysctl
+  ansible.builtin.command: sysctl --system
+  changed_when: true
+  failed_when: false
+
+- name: Restart crio
+  ansible.builtin.systemd:
+    name: "{{ crio_service }}"
+    state: restarted
+    enabled: true
+    daemon_reload: true
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    state: restarted

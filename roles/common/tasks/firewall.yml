@@ -1,0 +1,10 @@
+# ============================================================
+# roles/common/tasks/firewall.yml — Cross-platform firewall management
+# Supports: ufw (Debian/Ubuntu/Arch), firewalld (RHEL/Fedora/SUSE), nftables (fallback)
+# ============================================================
+
+---
+- name: "Common | Firewall | Include UFW tasks"
+  ansible.builtin.include_tasks: firewall_ufw.yml
+  tags:
+    - firewall

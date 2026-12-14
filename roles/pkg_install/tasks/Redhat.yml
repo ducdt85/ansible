@@ -1,0 +1,14 @@
+# ============================================================
+# roles/pkg_install/tasks/RedHat.yml — RHEL/Rocky/Alma/Fedora
+# ============================================================
+---
+- name: Combine common and RedHat packages
+  ansible.builtin.set_fact:
+    _redhat_packages: "{{ (pkg_install_list | default([])) + (pkg_install_redhat | default([])) }}"
+
+- name: Install packages on RedHat/Enterprise Linux
+  ansible.builtin.dnf:
+    name: "{{ _redhat_packages }}"
+    state: "{{ pkg_install_state | default('present') }}"
+    update_cache: "{{ pkg_install_update_cache | default(true) }}"
+  when: _redhat_packages | length > 0

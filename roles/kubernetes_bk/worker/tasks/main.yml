@@ -1,0 +1,15 @@
+# ============================================================
+# roles/kubernetes/worker_join/tasks/main.yml — Worker join wrapper
+# Includes base tasks for worker node joining
+# ============================================================
+
+---
+- name: "Kubernetes | Worker | Join node to cluster"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: workers/join.yml
+
+- name: "Kubernetes | Worker | Label and taint worker nodes"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: workers/labels_taints.yml

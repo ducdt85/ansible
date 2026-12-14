@@ -1,0 +1,18 @@
+# ============================================================
+# roles/webserver/templates/logrotate/php-fpm.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+/var/log/php{{ php_version }}-fpm*.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        [ -f /run/php/php{{ php_version }}-fpm.pid ] && kill -USR1 `cat /run/php/php{{ php_version }}-fpm.pid`
+    endscript
+}

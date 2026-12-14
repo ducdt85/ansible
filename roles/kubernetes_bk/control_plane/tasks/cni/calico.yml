@@ -1,0 +1,91 @@
+# ============================================================
+# roles/kubernetes/base/tasks/cni/calico.yml — Deploy Calico CNI using k8s module
+# ============================================================
+
+---
+- name: "Kubernetes | CNI | Calico | Download manifest"
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/calico.yaml"
+    dest: /tmp/calico.yaml
+    mode: "0644"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - calico
+
+- name: "Kubernetes | CNI | Calico | Patch IP pool CIDR"
+  ansible.builtin.replace:
+    path: /tmp/calico.yaml
+    regexp: '192\.168\.0\.0/16'
+    replace: "{{ pod_network_cidr }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - calico
+
+- name: "Kubernetes | CNI | Calico | Patch IPIP mode"
+  ansible.builtin.replace:
+    path: /tmp/calico.yaml
+    regexp: 'value: "Always"'
+    replace: 'value: "{{ calico_ipv4pool_ipip_mode }}"'
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - calico
+
+- name: "Kubernetes | CNI | Calico | Patch VXLAN mode"
+  ansible.builtin.replace:
+    path: /tmp/calico.yaml
+    regexp: 'value: "Never"'
+    replace: 'value: "{{ calico_vxlan_mode }}"'
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - calico
+
+- name: "Kubernetes | CNI | Calico | Patch MTU"
+  ansible.builtin.replace:
+    path: /tmp/calico.yaml
+    regexp: 'value: "1440"'
+    replace: 'value: "{{ calico_mtu }}"'
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - calico
+
+- name: "Kubernetes | CNI | Calico | Apply manifest"
+  kubernetes.core.k8s:
+    src: /tmp/calico.yaml
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - calico
+
+- name: "Kubernetes | CNI | Calico | Wait for Calico pods to be ready"
+  kubernetes.core.k8s_wait:
+    namespace: calico-system
+    label_selector: "k8s-app=calico-node"
+    condition: Ready
+    timeout: 300
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  ignore_errors: true
+  tags:
+    - kubernetes
+    - cni
+    - calico

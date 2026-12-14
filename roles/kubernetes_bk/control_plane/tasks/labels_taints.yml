@@ -1,0 +1,33 @@
+# ============================================================
+# roles/kubernetes/base/tasks/control_plane/labels_taints.yml — Label and taint control plane nodes
+# ============================================================
+
+---
+- name: "Kubernetes | Control Plane | Label control plane nodes"
+  kubernetes.core.k8s_label:
+    name: "{{ item }}"
+    labels: "{{ control_plane_labels }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+  loop: "{{ groups['k8s_control_plane'] }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Taint control plane nodes"
+  kubernetes.core.k8s_taint:
+    name: "{{ item }}"
+    key: "{{ control_plane_taints[0].key }}"
+    value: "{{ control_plane_taints[0].value | default('') }}"
+    effect: "{{ control_plane_taints[0].effect }}"
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  loop: "{{ groups['k8s_control_plane'] }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap

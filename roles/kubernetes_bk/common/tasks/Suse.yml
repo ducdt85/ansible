@@ -1,0 +1,63 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/Suse.yml — SUSE/openSUSE specific tasks
+# ============================================================
+
+---
+- name: "Kubernetes | Suse | Install zypper dependencies"
+  ansible.builtin.zypper:
+    name:
+      - curl
+      - gpg2
+      - iproute2
+    state: present
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | Suse | Add Kubernetes repository"
+  ansible.builtin.zypper_repository:
+    name: kubernetes
+    repo: "{{ kubernetes_repo_base.Suse }}"
+    enabled: true
+    auto_import_keys: true
+    priority: 90
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | Suse | Add containerd repository (Docker)"
+  ansible.builtin.zypper_repository:
+    name: docker-ce
+    repo: "{{ containerd_repo_base.Suse }}"
+    enabled: true
+    auto_import_keys: true
+  tags:
+    - kubernetes
+    - packages
+    - containerd
+
+- name: "Kubernetes | Suse | Install Kubernetes packages"
+  ansible.builtin.zypper:
+    name: "{{ kubernetes_packages.Suse }}"
+    state: present
+  tags:
+    - kubernetes
+    - packages
+
+- name: "Kubernetes | Suse | Install containerd"
+  ansible.builtin.zypper:
+    name: "{{ containerd_packages.Suse }}"
+    state: present
+  tags:
+    - kubernetes
+    - packages
+    - containerd
+
+- name: "Kubernetes | Suse | Lock Kubernetes packages"
+  ansible.builtin.command: "zypper addlock kubeadm kubelet kubectl"
+  when: kubernetes_hold_packages | bool
+  changed_when: false
+  failed_when: false
+  tags:
+    - kubernetes
+    - packages

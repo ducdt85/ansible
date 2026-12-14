@@ -1,0 +1,62 @@
+# ============================================================
+# Production inventory
+# ansible-inventory -i inventories/production/hosts --list
+# ============================================================
+
+# --- Kubernetes Control Plane ---
+[k8s_masters]
+k8s-cp-01 ansible_host=10.0.1.21 
+k8s-cp-02 ansible_host=10.0.1.22 
+k8s-cp-03 ansible_host=10.0.1.23 
+
+# --- Kubernetes Workers ---
+[k8s_workers]
+k8s-w-01 ansible_host=10.0.1.31 
+k8s-w-02 ansible_host=10.0.1.32 
+k8s-w-03 ansible_host=10.0.1.33 
+
+# --- Kubernetes Cluster (all k8s nodes) ---
+[k8s_cluster:children]
+k8s_masters
+k8s_workers
+
+# --- Existing Application Hosts ---
+[webservers]
+web-01 ansible_host=10.0.1.11 
+web-02 ansible_host=10.0.1.12 
+
+[databases]
+db-01 ansible_host=10.0.2.11 
+db-02 ansible_host=10.0.2.12 
+
+[observability]
+mon-01 ansible_host=10.0.3.11 
+
+[proxies]
+lb-01 ansible_host=10.0.4.11 
+
+# ------------------------------------------------------------
+# Host-specific variables (if needed)
+# ------------------------------------------------------------
+[webservers:vars]
+web_domain=example.com
+
+[databases:vars]
+postgresql_replica_mode=sync
+db_replica_mode=sync
+
+[observability:vars]
+prometheus_retention_days=30
+
+[proxies:vars]
+haproxy_mode=production
+
+# ------------------------------------------------------------
+# Play-level grouping
+# ------------------------------------------------------------
+[production:children]
+webservers
+databases
+observability
+proxies
+k8s_cluster

@@ -1,0 +1,23 @@
+# ============================================================
+# roles/database/tasks/main.yml — Database server configuration
+# Cross-platform compatible (Debian, RedHat, SUSE, Arch)
+# ============================================================
+
+---
+- name: "Database | Include OS-specific package tasks"
+  ansible.builtin.include_tasks: "{{ distribution_family }}.yml"
+  tags:
+    - database
+    - packages
+
+- name: "Database | Configure database engine"
+  ansible.builtin.include_tasks: "{{ db_engine }}.yml"
+  tags:
+    - database
+    - config
+
+- name: "Database | Create application database & user"
+  ansible.builtin.include_tasks: setup.yml
+  tags:
+    - database
+    - setup

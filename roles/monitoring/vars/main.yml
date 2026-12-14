@@ -1,0 +1,33 @@
+# ============================================================
+# roles/monitoring/vars/main.yml — Internal computed variables
+# ============================================================
+
+# --- OS Detection (inherited from common role) -----------------
+# distribution_family, pkg_mgr, etc. from common/vars/main.yml
+
+# --- Service Names by Distribution ------------------------------
+service_names:
+  prometheus:
+    Debian: "prometheus"
+    RedHat: "prometheus"
+    Suse: "prometheus"
+    Archlinux: "prometheus"
+  grafana:
+    Debian: "grafana-server"
+    RedHat: "grafana-server"
+    Suse: "grafana"
+    Archlinux: "grafana"
+  node_exporter:
+    Debian: "node_exporter"
+    RedHat: "node_exporter"
+    Suse: "node_exporter"
+    Archlinux: "node_exporter"
+
+# --- Docker Compose Paths --------------------------------------
+docker_compose_paths:
+  prometheus:
+    project_src: "/opt/prometheus"
+    config_file: "/opt/prometheus/config/prometheus.yml"
+  grafana:
+    project_src: "/opt/grafana"
+    config_file: "/opt/grafana/provisioning/datasources/datasources.yml"

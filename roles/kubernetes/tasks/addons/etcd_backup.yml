@@ -1,0 +1,77 @@
+---
+- name: Deploy etcd automated S3 backup CronJob
+  ansible.builtin.copy:
+    dest: /tmp/etcd-backup-cronjob.yaml
+    mode: "0600"
+    content: |
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: etcd-s3-credentials
+        namespace: kube-system
+      type: Opaque
+      stringData:
+        AWS_ACCESS_KEY_ID: "{{ k8s_etcd_s3_access_key }}"
+        AWS_SECRET_ACCESS_KEY: "{{ k8s_etcd_s3_secret_key }}"
+      ---
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: etcd-s3-backup
+        namespace: kube-system
+      spec:
+        schedule: "{{ k8s_etcd_backup_schedule }}"
+        successfulJobsHistoryLimit: 3
+        failedJobsHistoryLimit: 3
+        jobTemplate:
+          spec:
+            template:
+              spec:
+                hostNetwork: true
+                nodeSelector:
+                  node-role.kubernetes.io/control-plane: ""
+                tolerations:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
+                    effect: NoSchedule
+                restartPolicy: OnFailure
+                containers:
+                  - name: etcd-backup
+                    image: alpine/k8s:1.31.2
+                    envFrom:
+                      - secretRef:
+                          name: etcd-s3-credentials
+                    command:
+                      - /bin/sh
+                      - -c
+                      - |
+                        set -e
+                        TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+                        BACKUP_FILE="/tmp/etcd-snapshot-${TIMESTAMP}.db"
+                        echo "[1/2] Creating etcd snapshot..."
+                        ETCDCTL_API=3 etcdctl \
+                          --endpoints=https://127.0.0.1:2379 \
+                          --cacert=/etc/kubernetes/pki/etcd/ca.crt \
+                          --cert=/etc/kubernetes/pki/etcd/server.crt \
+                          --key=/etc/kubernetes/pki/etcd/server.key \
+                          snapshot save "${BACKUP_FILE}"
+                        echo "[2/2] Uploading to S3/MinIO..."
+                        aws s3 cp "${BACKUP_FILE}" "s3://{{ k8s_etcd_s3_bucket }}/etcd-snapshot-${TIMESTAMP}.db" \
+                          --endpoint-url "{{ k8s_etcd_s3_endpoint }}"
+                        rm -f "${BACKUP_FILE}"
+                        echo "Backup completed successfully."
+                    volumeMounts:
+                      - name: etcd-certs
+                        mountPath: /etc/kubernetes/pki/etcd
+                        readOnly: true
+                volumes:
+                  - name: etcd-certs
+                    hostPath:
+                      path: /etc/kubernetes/pki/etcd
+                      type: Directory
+
+- name: Apply etcd backup CronJob manifest
+  ansible.builtin.command:
+    cmd: kubectl apply -f /tmp/etcd-backup-cronjob.yaml
+  register: etcd_cron_apply
+  changed_when: "'created' in etcd_cron_apply.stdout or 'configured' in etcd_cron_apply.stdout"

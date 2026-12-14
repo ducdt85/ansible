@@ -1,0 +1,4 @@
+---
+- name: Join worker node to Kubernetes cluster
+  ansible.builtin.include_tasks: join.yml
+  tags: [worker, join]

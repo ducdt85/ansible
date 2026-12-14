@@ -1,0 +1,22 @@
+# ============================================================
+# roles/webserver/templates/nginx/security-headers.conf.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+# Prevent MIME type sniffing
+add_header X-Content-Type-Options "nosniff" always;
+
+# Prevent clickjacking
+add_header X-Frame-Options "SAMEORIGIN" always;
+
+# XSS protection (legacy but harmless)
+add_header X-XSS-Protection "1; mode=block" always;
+
+# Referrer policy
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+# Permissions policy (feature policy)
+add_header Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()" always;
+
+# Content Security Policy (adjust for your app)
+# add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self';" always;

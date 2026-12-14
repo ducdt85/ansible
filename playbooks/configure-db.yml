@@ -1,0 +1,12 @@
+# ============================================================
+# playbooks/configure-db.yml — Database configuration
+# ============================================================
+
+---
+- name: "Configure | Database servers"
+  hosts: databases
+  become: true
+  roles:
+    - role: database
+  tags:
+    - database

@@ -1,0 +1,38 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/kubelet.yml — Configure kubelet
+# ============================================================
+
+---
+- name: "Kubernetes | Kubelet | Create kubelet drop-in directory"
+  ansible.builtin.file:
+    path: "{{ kubelet_dropin_path | dirname }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  tags:
+    - kubernetes
+    - kubelet
+
+- name: "Kubernetes | Kubelet | Deploy kubelet drop-in configuration"
+  ansible.builtin.template:
+    src: kubelet-config.yaml.j2
+    dest: "{{ kubelet_dropin_path }}"
+    mode: "0644"
+    owner: root
+    group: root
+  notify:
+    - Reload systemd daemon
+    - Restart kubelet
+  tags:
+    - kubernetes
+    - kubelet
+
+- name: "Kubernetes | Kubelet | Enable and start kubelet"
+  ansible.builtin.systemd:
+    name: "{{ kubelet_service }}"
+    enabled: true
+    state: started
+  tags:
+    - kubernetes
+    - kubelet

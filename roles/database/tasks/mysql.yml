@@ -1,0 +1,30 @@
+# ============================================================
+# roles/database/tasks/mysql.yml — MySQL/MariaDB configuration
+# Cross-platform compatible
+# ============================================================
+
+---
+- name: "Database | MySQL | Configure mysqld.cnf"
+  ansible.builtin.template:
+    src: mysql/mysqld.cnf.j2
+    dest: "{{ mysql_conf_path }}"
+    mode: "0644"
+  notify: Restart mysql
+  tags:
+    - database
+    - config
+
+- name: "Database | MySQL | Ensure service is running"
+  ansible.builtin.systemd:
+    name: "{{ mysql_service }}"
+    enabled: true
+    state: started
+  tags:
+    - database
+
+- name: "Database | MySQL | Configure replication (if replica)"
+  ansible.builtin.include_tasks: replication.yml
+  when: mysql_replica_mode in ["sync", "async"]
+  tags:
+    - database
+    - replication

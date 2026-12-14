@@ -1,0 +1,41 @@
+---
+# Release identity and target location
+helm_base_release_name: ""
+helm_base_namespace: "default"
+helm_base_create_namespace: true
+
+# Desired state: 'present' (install/upgrade) or 'absent' (uninstall)
+helm_base_state: "present"
+
+# Chart repository configuration (leave repo_url empty if using OCI or local chart)
+helm_base_repo_name: ""
+helm_base_repo_url: ""
+helm_base_repo_username: ""
+helm_base_repo_password: ""
+helm_base_update_repo_cache: true
+
+# Chart reference and version pinning (strongly recommended for production)
+helm_base_chart_ref: ""
+helm_base_chart_version: ""
+
+# Kubernetes connection settings (defaults to KUBECONFIG env var or ~/.kube/config if empty)
+helm_base_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+helm_base_context: ""
+
+# Values configuration: supports inline dict, external files, and Jinja2 template
+helm_base_values: {}
+helm_base_values_files: []
+helm_base_values_template: ""
+
+# Deployment behavior and safety controls
+helm_base_atomic: true
+helm_base_wait: true
+helm_base_wait_timeout: "10m0s"
+helm_base_force: false
+helm_base_cleanup_on_fail: true
+helm_base_skip_crds: false
+
+# Post-deploy verification
+helm_base_verify_pods: true
+helm_base_verify_retries: 12
+helm_base_verify_delay: 10

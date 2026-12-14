@@ -1,0 +1,75 @@
+---
+- name: Reset and Clean Up Kubernetes Cluster
+  hosts: k8s_cluster
+  become: true
+  gather_facts: true
+
+  vars_prompt:
+    - name: confirm_reset
+      prompt: "CANH BAO: Toan bo du lieu va cau hinh Kubernetes se bi xoa sach. Nhap 'yes' de xac nhan"
+      private: false
+
+  tasks:
+    - name: Abort playbook if confirmation is not 'yes'
+      ansible.builtin.fail:
+        msg: "Da huy thao tac reset cluster."
+      when: confirm_reset | lower != 'yes'
+
+    - name: Drain node before resetting (Worker nodes first)
+      ansible.builtin.command:
+        cmd: "kubectl drain {{ inventory_hostname }} --delete-emptydir-data --force --ignore-daemonsets --timeout=60s"
+      delegate_to: "{{ groups['k8s_masters'][0] }}"
+      when: inventory_hostname in groups['k8s_workers']
+      failed_when: false
+      changed_when: false
+
+    - name: Run kubeadm reset
+      ansible.builtin.command:
+        cmd: kubeadm reset -f
+      failed_when: false
+      changed_when: true
+
+    - name: Stop kubelet and containerd services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop:
+        - kubelet
+        - containerd
+      failed_when: false
+
+    - name: Remove Kubernetes, CNI, and etcd directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/kubernetes
+        - /var/lib/etcd
+        - /var/lib/kubelet
+        - /var/lib/cni
+        - /etc/cni/net.d
+        - /run/flannel
+        - /var/run/cilium
+        - /root/.kube
+        - "/home/{{ ansible_user }}/.kube"
+
+    - name: Remove virtual CNI network interfaces
+      ansible.builtin.shell:
+        cmd: |
+          for iface in $(ip -o link show | awk -F': ' '{print $2}' | grep -E '^(cni0|flannel|cilium|lxc|cali|tunl|vxlan)'); do
+            ip link delete "$iface" || true
+          done
+      changed_when: true
+
+    - name: Flush iptables rules and reset policies
+      ansible.builtin.shell:
+        cmd: |
+          iptables -F && iptables -t nat -F && iptables -t mangle -F && iptables -X
+          ip6tables -F && ip6tables -t nat -F && ip6tables -t mangle -F && ip6tables -X || true
+      changed_when: true
+
+    - name: Restart containerd service
+      ansible.builtin.systemd_service:
+        name: containerd
+        state: restarted
+        enabled: true

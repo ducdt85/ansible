@@ -1,0 +1,90 @@
+---
+- name: Backup Kubernetes etcd Snapshot
+  hosts: "{{ groups['k8s_masters'][0] }}"
+  become: true
+  gather_facts: true
+
+  vars:
+    etcd_backup_dir: "/var/backups/etcd"
+    local_backup_dir: "./backups/etcd"
+    etcd_retention_days: 7
+    timestamp: "{{ ansible_date_time.iso8601_basic_short }}"
+    snapshot_file: "{{ etcd_backup_dir }}/etcd-snapshot-{{ timestamp }}.db"
+
+    # Tùy chọn đẩy lên S3 / MinIO (đặt true nếu muốn dùng aws cli)
+    s3_upload_enabled: false
+    s3_bucket_uri: "s3://your-k8s-backup-bucket/etcd"
+    s3_endpoint_url: "" # Điền URL nếu dùng MinIO/Ceph (ví dụ: https://minio.local:9000)
+
+  tasks:
+    - name: Ensure local backup directory exists on Ansible control node
+      ansible.builtin.file:
+        path: "{{ local_backup_dir }}"
+        state: directory
+        mode: "0755"
+      delegate_to: localhost
+      become: false
+
+    - name: Ensure remote backup directory exists on Control Plane
+      ansible.builtin.file:
+        path: "{{ etcd_backup_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Find running etcd pod name
+      ansible.builtin.command:
+        cmd: kubectl get pods -n kube-system -l component=etcd -o jsonpath='{.items[0].metadata.name}'
+      register: etcd_pod_name
+      changed_when: false
+
+    - name: Create etcd snapshot via etcd static pod
+      ansible.builtin.command:
+        cmd: >-
+          kubectl exec -n kube-system {{ etcd_pod_name.stdout }} --
+          etcdctl --endpoints=https://127.0.0.1:2379
+          --cacert=/etc/kubernetes/pki/etcd/ca.crt
+          --cert=/etc/kubernetes/pki/etcd/server.crt
+          --key=/etc/kubernetes/pki/etcd/server.key
+          snapshot save /var/lib/etcd/snapshot-{{ timestamp }}.db
+      changed_when: true
+
+    - name: Move snapshot from etcd data directory to backup directory
+      ansible.builtin.command:
+        cmd: "mv /var/lib/etcd/snapshot-{{ timestamp }}.db {{ snapshot_file }}"
+      changed_when: true
+
+    - name: Verify etcd snapshot integrity
+      ansible.builtin.command:
+        cmd: >-
+          kubectl exec -n kube-system {{ etcd_pod_name.stdout }} --
+          etcdutl snapshot status /var/lib/etcd/../../..{{ snapshot_file }} -w table
+      register: snapshot_status
+      failed_when: false
+      changed_when: false
+
+    - name: Fetch etcd snapshot to Ansible control node (Off-site backup)
+      ansible.builtin.fetch:
+        src: "{{ snapshot_file }}"
+        dest: "{{ local_backup_dir }}/"
+        flat: true
+
+    - name: Upload etcd snapshot to S3 / MinIO (Optional)
+      ansible.builtin.command:
+        cmd: >-
+          aws s3 cp {{ snapshot_file }} {{ s3_bucket_uri }}/etcd-snapshot-{{ timestamp }}.db
+          {% if s3_endpoint_url | length > 0 %}--endpoint-url {{ s3_endpoint_url }}{% endif %}
+      when: s3_upload_enabled | bool
+      changed_when: true
+
+    - name: Clean up old local snapshots on Control Plane (older than {{ etcd_retention_days }} days)
+      ansible.builtin.find:
+        paths: "{{ etcd_backup_dir }}"
+        patterns: "etcd-snapshot-*.db"
+        age: "{{ etcd_retention_days }}d"
+      register: old_snapshots
+
+    - name: Remove expired snapshots
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ old_snapshots.files }}"

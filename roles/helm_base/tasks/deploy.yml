@@ -1,0 +1,78 @@
+---
+# Register Helm chart repository when repo_name and repo_url are specified
+- name: Add or update Helm chart repository
+  kubernetes.core.helm_repository:
+    name: "{{ helm_base_repo_name }}"
+    repo_url: "{{ helm_base_repo_url }}"
+    repo_username: "{{ helm_base_repo_username | default(omit, true) }}"
+    repo_password: "{{ helm_base_repo_password | default(omit, true) }}"
+    state: present
+  when:
+    - helm_base_repo_name | length > 0
+    - helm_base_repo_url | length > 0
+
+# Render Jinja2 values template into a temporary file on the controller if provided
+- name: Render dynamic Helm values template
+  ansible.builtin.template:
+    src: "{{ helm_base_values_template }}"
+    dest: "{{ helm_base_temp_values_prefix }}-{{ helm_base_namespace }}-{{ helm_base_release_name }}.yml"
+    mode: "0600"
+  when: helm_base_values_template | length > 0
+  register: helm_base_rendered_template
+  notify: Cleanup temporary rendered values file
+
+# Combine static values_files with the rendered Jinja2 template (if any)
+- name: Build effective list of Helm values files
+  ansible.builtin.set_fact:
+    helm_base_effective_values_files: >-
+      {{
+        helm_base_values_files +
+        ([helm_base_rendered_template.dest] if (helm_base_values_template | length > 0) else [])
+      }}
+
+# Install or upgrade the Helm chart idempotently
+- name: Install or upgrade Helm release '{{ helm_base_release_name }}'
+  kubernetes.core.helm:
+    name: "{{ helm_base_release_name }}"
+    chart_ref: "{{ helm_base_chart_ref }}"
+    chart_version: "{{ helm_base_chart_version | default(omit, true) }}"
+    release_namespace: "{{ helm_base_namespace }}"
+    create_namespace: "{{ helm_base_create_namespace }}"
+    kubeconfig: "{{ helm_base_kubeconfig | default(omit, true) }}"
+    context: "{{ helm_base_context | default(omit, true) }}"
+    update_repo_cache: "{{ helm_base_update_repo_cache }}"
+    values: "{{ helm_base_values if (helm_base_values | length > 0) else omit }}"
+    values_files: "{{ helm_base_effective_values_files if (helm_base_effective_values_files | length > 0) else omit }}"
+    atomic: "{{ helm_base_atomic }}"
+    wait: "{{ helm_base_wait }}"
+    wait_timeout: "{{ helm_base_wait_timeout }}"
+    force: "{{ helm_base_force }}"
+    cleanup_on_fail: "{{ helm_base_cleanup_on_fail }}"
+    skip_crds: "{{ helm_base_skip_crds }}"
+    state: present
+  no_log: "{{ (helm_base_values | to_json) is search('password|secret|token|key', ignorecase=True) }}"
+
+# Verify that all pods belonging to this Helm release reach Ready/Succeeded state
+- name: Wait for release pods to become Ready
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "{{ helm_base_namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/instance={{ helm_base_release_name }}"
+    kubeconfig: "{{ helm_base_kubeconfig | default(omit, true) }}"
+    context: "{{ helm_base_context | default(omit, true) }}"
+  register: helm_base_pod_status
+  until: >
+    helm_base_pod_status.resources | length > 0 and
+    (
+      helm_base_pod_status.resources
+      | rejectattr('status.phase', 'equalto', 'Succeeded')
+      | map(attribute='status.containerStatuses', default=[])
+      | flatten
+      | selectattr('ready', 'equalto', false)
+      | list
+      | length == 0
+    )
+  retries: "{{ helm_base_verify_retries }}"
+  delay: "{{ helm_base_verify_delay }}"
+  when: helm_base_verify_pods | bool

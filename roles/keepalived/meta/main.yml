@@ -1,0 +1,52 @@
+# ============================================================
+# roles/keepalived/meta/main.yml — role dependencies & metadata
+# ============================================================
+---
+galaxy_info:
+  role_name: keepalived
+  author: Platform Team
+  description: Keepalived VRRP high availability role (cross-platform)
+  company: Example Corp
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - "22.04"
+        - "24.04"
+    - name: Debian
+      versions:
+        - "12"
+    - name: Rocky
+      versions:
+        - "9"
+    - name: AlmaLinux
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - "39"
+        - "40"
+    - name: openSUSE Leap
+      versions:
+        - "15.5"
+    - name: SLES
+      versions:
+        - "15"
+  galaxy_tags:
+    - keepalived
+    - vrrp
+    - highavailability
+    - vip
+    - failover
+    - cross-platform
+
+dependencies:
+  - role: pkg_install
+    vars:
+      pkg_install_list:
+        - keepalived
+        - psmisc
+    tags:
+      - install
+      - keepalived_install    

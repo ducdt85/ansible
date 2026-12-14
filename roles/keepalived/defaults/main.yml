@@ -1,0 +1,71 @@
+# ============================================================
+# roles/keepalived/defaults/main.yml — default variables
+# ============================================================
+---
+# Service & file paths
+keepalived_service_name: keepalived
+keepalived_service_state: started
+keepalived_service_enabled: true
+keepalived_config_path: /etc/keepalived/keepalived.conf
+keepalived_bin_path: /usr/sbin/keepalived
+
+# Kernel tuning (allows binding to VIP on BACKUP nodes)
+keepalived_sysctl_nonlocal_bind: true
+
+# Global definitions
+keepalived_router_name: "{{ inventory_hostname }}"
+keepalived_script_user: root
+
+# Email notifications (leave empty to disable)
+keepalived_notification_email: []
+keepalived_notification_email_from: "keepalived@{{ ansible_facts['fqdn'] }}"
+keepalived_smtp_server: "127.0.0.1"
+
+# Virtual IP addresses (override in group_vars/loadbalancers.yml)
+keepalived_vips:
+  - "192.168.1.100/24"
+
+# Automatically extracts the first 3 octets (e.g., '192.168.56.') from the primary VIP
+_keepalived_vip_prefix: >-
+  {{
+    (keepalived_vips | first | split('/') | first).split('.')[:3] | join('.') ~ '.'
+  }}
+
+# VRRP instance settings
+keepalived_instance_name: "VI_1"
+keepalived_state: "BACKUP"          # Override per host: MASTER or BACKUP
+keepalived_interface: >-
+  {{
+    ansible_facts['interfaces']
+    | map('extract', ansible_facts)
+    | selectattr('ipv4', 'defined')
+
+    | selectattr('ipv4.address', 'match', '^' ~ (_keepalived_vip_prefix | regex_escape))
+    | map(attribute='device')
+    | first
+    | default(ansible_facts['default_ipv4']['interface'])
+  }}
+keepalived_router_id: 51            # Must be between 1 and 255
+keepalived_priority: 100            # Override per host: e.g., 101 for MASTER, 100 for BACKUP
+keepalived_advert_int: 1
+keepalived_nopreempt: false         # Set true to prevent failback when old MASTER recovers
+keepalived_auth_pass: "ChangeMe"    # Max 8 characters used by VRRP PASS auth
+
+# Unicast VRRP settings (optional — automatically uses the detected interface IP)
+keepalived_unicast_src_ip: >-
+  {{
+    ansible_facts[keepalived_interface]['ipv4']['address']
+    | default(ansible_facts['default_ipv4']['address'])
+  }}
+keepalived_unicast_peers: []
+
+# Health check script settings
+keepalived_check_script_enabled: true
+keepalived_check_script_name: "chk_service"
+keepalived_check_process: "haproxy"
+keepalived_check_script_cmd: "/usr/bin/killall -0 {{ keepalived_check_process }}"
+keepalived_check_interval: 2
+keepalived_check_timeout: 2
+keepalived_check_weight: 20
+keepalived_check_fall: 2
+keepalived_check_rise: 2

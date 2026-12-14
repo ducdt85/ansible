@@ -1,0 +1,30 @@
+# ============================================================
+# roles/database/tasks/Debian.yml — Debian/Ubuntu package installation
+# ============================================================
+
+---
+- name: "Database | Debian | Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  tags:
+    - database
+    - packages
+
+- name: "Database | Debian | Install PostgreSQL packages"
+  ansible.builtin.apt:
+    name: "{{ postgresql_packages.Debian }}"
+    state: present
+  when: db_engine == "postgresql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | Debian | Install MySQL packages"
+  ansible.builtin.apt:
+    name: "{{ mysql_packages.Debian }}"
+    state: present
+  when: db_engine == "mysql"
+  tags:
+    - database
+    - packages

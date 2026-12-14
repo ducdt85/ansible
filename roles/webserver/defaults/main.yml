@@ -1,0 +1,75 @@
+# ============================================================
+# roles/webserver/defaults/main.yml — User-configurable defaults
+# ============================================================
+
+# --- Application -----------------------------------------------
+web_domain: "example.com"
+app_name: "MyApp"
+app_version: "latest"
+app_key: ""
+app_composer_install: true
+app_laravel: false
+app_run_migrations: true
+
+# --- Nginx -----------------------------------------------------
+nginx_version: "latest"
+nginx_use_official_repo: true
+nginx_worker_processes: "auto"
+nginx_worker_connections: 4096
+nginx_rate_limit: "10r/s"
+nginx_rate_limit_burst: 20
+nginx_client_max_body_size: "100M"
+
+# --- PHP-FPM ---------------------------------------------------
+php_version: "8.3"
+php_fpm_max_children: 50
+php_fpm_start_servers: 5
+php_fpm_min_spare_servers: 5
+php_fpm_max_spare_servers: 35
+php_fpm_process_idle_timeout: "10s"
+php_fpm_max_requests: 500
+php_memory_limit: "512M"
+php_max_execution_time: 300
+
+# --- SSL / TLS -------------------------------------------------
+ssl_enabled: true
+ssl_provider: "letsencrypt"  # letsencrypt, custom, none
+ssl_cert_path: "/etc/letsencrypt/live/{{ web_domain }}/fullchain.pem"
+ssl_key_path: "/etc/letsencrypt/live/{{ web_domain }}/privkey.pem"
+ssl_cert_source: ""
+ssl_key_source: ""
+letsencrypt_email: "admin@{{ web_domain }}"
+ssl_protocols: "TLSv1.2 TLSv1.3"
+ssl_ciphers: "HIGH:!aNULL:!MD5"
+
+# --- Database --------------------------------------------------
+db_host: "127.0.0.1"
+db_port: 3306
+db_database: "app"
+db_username: "app"
+db_password: ""
+
+# --- Redis -----------------------------------------------------
+redis_host: "127.0.0.1"
+redis_port: 6379
+redis_password: ""
+
+# --- Mail ------------------------------------------------------
+mail_host: "localhost"
+mail_port: 25
+mail_username: ""
+mail_password: ""
+mail_encryption: ""
+mail_from_address: "noreply@{{ web_domain }}"
+
+# --- AWS / S3 --------------------------------------------------
+aws_access_key_id: ""
+aws_secret_access_key: ""
+aws_default_region: "us-east-1"
+aws_bucket: ""
+
+# --- Backup ----------------------------------------------------
+backup_enabled: false
+backup_schedule: "0 2 * * *"
+backup_retention_days: 30
+backup_encrypt: true

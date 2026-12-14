@@ -1,0 +1,18 @@
+# ============================================================
+# roles/kubernetes/addons/cert_manager/meta/main.yml — cert-manager wrapper
+# ============================================================
+
+---
+dependencies:
+  - role: kubernetes/base
+
+galaxy_info:
+  author: DevOps Team
+  description: Install cert-manager addon
+  company: ""
+  license: MIT
+  min_ansible_version: "2.15"
+  galaxy_tags:
+    - kubernetes
+    - cert-manager
+    - addon

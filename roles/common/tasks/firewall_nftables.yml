@@ -1,0 +1,28 @@
+# ============================================================
+# roles/common/tasks/firewall_nftables.yml — Nftables (Arch)
+# ============================================================
+
+---
+- name: "Common | Firewall | Nftables | Install nftables"
+  ansible.builtin.package:
+    name: nftables
+    state: present
+  tags:
+    - firewall
+
+- name: "Common | Firewall | Nftables | Deploy base ruleset"
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0644"
+  notify: Restart nftables
+  tags:
+    - firewall
+
+- name: "Common | Firewall | Nftables | Enable and start service"
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started
+  tags:
+    - firewall

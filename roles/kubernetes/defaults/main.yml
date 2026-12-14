@@ -1,0 +1,64 @@
+---
+# ==========================================
+# Kubernetes Core Configuration (v1.37 Latest)
+# ==========================================
+k8s_version: "1.37"
+k8s_patch_version: "1.37.4-1.1"
+k8s_cluster_name: "k8s-cluster"
+k8s_pod_subnet: "10.244.0.0/16"
+k8s_service_subnet: "10.96.0.0/12"
+k8s_control_plane_endpoint: ""  # Điền IP/Domain của LoadBalancer nếu chạy HA
+
+# ==========================================
+# Container Runtime (Containerd 2.x)
+# ==========================================
+k8s_containerd_version: "2.4.*"   # Hỗ trợ 2.3 LTS hoặc 2.4.x mới nhất
+k8s_containerd_config_version: 3  # Chuẩn config mới của containerd 2.x
+k8s_systemd_cgroup: true
+
+# ==========================================
+# Network & CNI Plugin
+# ==========================================
+k8s_cni_plugin: "flannel"        # Tùy chọn: cilium | calico | flannel
+k8s_cilium_version: "1.20.5"
+k8s_calico_version: "v3.33.0"
+k8s_calico_ip_autodetect: "cidr=192.168.121.0/24"
+
+cni_flannel_url: "https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml"
+cni_calico_url: "https://raw.githubusercontent.com/projectcalico/calico/{{ k8s_calico_version }}/manifests/calico.yaml"
+cni_cilium_url: "https://github.com{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}.tar.gz"
+# ==========================================
+# System & Security Settings
+# ==========================================
+k8s_disable_swap: true
+k8s_disable_firewall: true      # Đặt false nếu muốn tự quản lý rule firewall
+k8s_kernel_modules:
+  - overlay
+  - br_netfilter
+
+k8s_sysctl_params:
+  net.bridge.bridge-nf-call-iptables: 1
+  net.bridge.bridge-nf-call-ip6tables: 1
+  net.ipv4.ip_forward: 1
+
+# ==========================================
+# Cluster Addons Toggle
+# ==========================================
+k8s_addons:
+  metrics_server: false
+  ingress_nginx: false
+  cert_manager: false
+  metallb: false
+  longhorn: false
+  etcd_backup: false
+
+k8s_metallb_ip_range: "192.168.1.240-192.168.1.250"
+
+# ==========================================
+# Backup k8s_etcd_to_s3
+# ==========================================
+k8s_etcd_backup_schedule: "0 2 * * *"       # Chạy lúc 2:00 sáng mỗi ngày
+k8s_etcd_s3_bucket: "k8s-etcd-backups"
+k8s_etcd_s3_endpoint: "https://amazonaws.com" # Hoặc URL MinIO nội bộ
+k8s_etcd_s3_access_key: "YOUR_ACCESS_KEY"
+k8s_etcd_s3_secret_key: "YOUR_SECRET_KEY"

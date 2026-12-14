@@ -1,0 +1,10 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/packages.yml — OS-specific package installation
+# ============================================================
+
+---
+- name: "Kubernetes | Include OS-specific package tasks"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/common/{{ distribution_family }}.yml"
+  tags:
+    - kubernetes
+    - packages

@@ -1,0 +1,52 @@
+# ============================================================
+# roles/common/tasks/firewall_firewalld.yml — Firewalld (RHEL/SUSE)
+# ============================================================
+
+---
+- name: "Common | Firewall | Firewalld | Install firewalld"
+  ansible.builtin.package:
+    name: firewalld
+    state: present
+  tags:
+    - firewall
+
+- name: "Common | Firewall | Firewalld | Enable and start service"
+  ansible.builtin.systemd:
+    name: firewalld
+    enabled: true
+    state: started
+  tags:
+    - firewall
+
+- name: "Common | Firewall | Firewalld | Set default zone"
+  ansible.posix.firewalld:
+    zone: public
+    state: enabled
+    permanent: true
+    immediate: true
+  tags:
+    - firewall
+
+- name: "Common | Firewall | Firewalld | Set default policies"
+  ansible.posix.firewalld:
+    zone: public
+    default: "{{ item.default }}"
+    direction: "{{ item.direction }}"
+    permanent: true
+    immediate: true
+  loop:
+    - { default: "{{ 'reject' if firewall_default_incoming == 'deny' else 'accept' }}", direction: "incoming" }
+    - { default: "{{ 'accept' if firewall_default_outgoing == 'allow' else 'reject' }}", direction: "outgoing" }
+  tags:
+    - firewall
+
+- name: "Common | Firewall | Firewalld | Allow required ports"
+  ansible.posix.firewalld:
+    zone: public
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ firewall_allowed_ports }}"
+  tags:
+    - firewall

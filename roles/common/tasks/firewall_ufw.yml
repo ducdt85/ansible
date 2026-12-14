@@ -1,0 +1,37 @@
+# ============================================================
+# roles/common/tasks/firewall_ufw.yml — UFW firewall (Debian/Ubuntu)
+# ============================================================
+
+---
+- name: "Common | Firewall | UFW | Install ufw"
+  ansible.builtin.package:
+    name: ufw
+    state: present
+  tags:
+    - firewall
+
+- name: "Common | Firewall | UFW | Set default policies"
+  community.general.ufw:
+    policy: "{{ item.policy }}"
+    direction: "{{ item.direction }}"
+    state: enabled
+  loop:
+    - { policy: "{{ firewall_default_incoming }}", direction: "incoming" }
+    - { policy: "{{ firewall_default_outgoing }}", direction: "outgoing" }
+  tags:
+    - firewall
+
+- name: "Common | Firewall | UFW | Allow required ports"
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | regex_replace('/tcp$', '') }}"
+    proto: tcp
+  loop: "{{ firewall_allowed_ports }}"
+  tags:
+    - firewall
+
+- name: "Common | Firewall | UFW | Enable firewall"
+  community.general.ufw:
+    state: enabled
+  tags:
+    - firewall

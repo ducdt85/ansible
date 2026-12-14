@@ -1,0 +1,39 @@
+# ============================================================
+# roles/common/tasks/RedHat.yml — RHEL/Rocky/AlmaLinux/Fedora specific tasks
+# ============================================================
+
+---
+- name: "Common | RedHat | Install common packages"
+  ansible.builtin.dnf:
+    name: "{{ common_packages.RedHat }}"
+    state: present
+  tags:
+    - common
+    - packages
+
+- name: "Common | RedHat | Install python3-dnf for package module"
+  ansible.builtin.dnf:
+    name: python3-dnf
+    state: present
+  tags:
+    - common
+    - packages
+
+- name: "Common | RedHat | Enable EPEL repository (RHEL-based)"
+  ansible.builtin.dnf:
+    name:
+      - epel-release
+    state: present
+  when: ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'CentOS', 'RedHat']
+  tags:
+    - common
+    - packages
+
+- name: "Common | RedHat | Install python3-libdnf5 for newer Fedora"
+  ansible.builtin.dnf:
+    name: python3-libdnf5
+    state: present
+  when: ansible_facts['distribution'] == 'Fedora' and ansible_facts['distribution_major_version'] | int >= 40
+  tags:
+    - common
+    - packages

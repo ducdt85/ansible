@@ -1,0 +1,35 @@
+# ============================================================
+# roles/kubernetes/prerequisites/tasks/main.yml — Prerequisites wrapper
+# Includes base tasks for node prerequisites only
+# ============================================================
+
+---
+- name: "Kubernetes | Prerequisites | Common setup"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: common/setup.yml
+
+- name: "Kubernetes | Prerequisites | Install packages"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: common/packages.yml
+
+- name: "Kubernetes | Prerequisites | Configure kernel parameters"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: common/sysctl.yml
+
+- name: "Kubernetes | Prerequisites | Configure containerd runtime"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: common/containerd.yml
+
+- name: "Kubernetes | Prerequisites | Configure firewall"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: common/firewall.yml
+
+- name: "Kubernetes | Prerequisites | Configure kubelet"
+  ansible.builtin.include_role:
+    name: kubernetes/base
+    tasks_from: common/kubelet.yml

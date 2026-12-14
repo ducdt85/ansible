@@ -1,0 +1,122 @@
+# ============================================================
+# roles/kubernetes/install/tasks/main.yml — All-in-one install wrapper
+# Includes all tasks for full cluster installation
+# ============================================================
+
+---
+- name: "Kubernetes | Install | Common setup & prerequisites"
+  ansible.builtin.include_tasks: tasks/setup.yml
+  tags:
+    - kubernetes
+    - install
+    - prerequisites
+
+- name: "Kubernetes | Install | Install packages"
+  ansible.builtin.include_tasks: tasks/packages.yml
+  tags:
+    - kubernetes
+    - install
+    - packages
+
+- name: "Kubernetes | Install | Configure kernel parameters"
+  ansible.builtin.include_tasks: tasks/sysctl.yml
+  tags:
+    - kubernetes
+    - install
+    - sysctl
+
+- name: "Kubernetes | Install | Configure containerd runtime"
+  ansible.builtin.include_tasks: tasks/containerd.yml
+  tags:
+    - kubernetes
+    - install
+    - containerd
+
+- name: "Kubernetes | Install | Configure firewall"
+  ansible.builtin.include_tasks: tasks/firewall.yml
+  tags:
+    - kubernetes
+    - install
+    - firewall
+
+- name: "Kubernetes | Install | Configure kubelet"
+  ansible.builtin.include_tasks: tasks/kubelet.yml
+  tags:
+    - kubernetes
+    - install
+    - kubelet
+
+- name: "Kubernetes | Install | Bootstrap control plane"
+  ansible.builtin.include_tasks: control_plane/init.yml
+  tags:
+    - kubernetes
+    - install
+    - bootstrap
+
+- name: "Kubernetes | Install | Manage join tokens"
+  ansible.builtin.include_tasks: control_plane/join_token.yml
+  tags:
+    - kubernetes
+    - install
+    - bootstrap
+
+- name: "Kubernetes | Install | Setup kubeconfig"
+  ansible.builtin.include_tasks: control_plane/kubeconfig.yml
+  tags:
+    - kubernetes
+    - install
+
+- name: "Kubernetes | Install | Label and taint control plane nodes"
+  ansible.builtin.include_tasks: control_plane/labels_taints.yml
+  tags:
+    - kubernetes
+    - install
+
+- name: "Kubernetes | Install | Upload kubeadm config"
+  ansible.builtin.include_tasks: control_plane/upload_config.yml
+  tags:
+    - kubernetes
+    - install
+
+- name: "Kubernetes | Install | Join additional control plane nodes (HA)"
+  ansible.builtin.include_tasks: control_plane/join.yml
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - install
+    - workers
+
+- name: "Kubernetes | Install | Join worker nodes"
+  ansible.builtin.include_tasks: workers/join.yml
+  tags:
+    - kubernetes
+    - install
+    - workers
+
+- name: "Kubernetes | Install | Label and taint worker nodes"
+  ansible.builtin.include_tasks: workers/labels_taints.yml
+  tags:
+    - kubernetes
+    - install
+    - workers
+
+- name: "Kubernetes | Install | Deploy CNI plugin"
+  ansible.builtin.include_tasks: cni/deploy.yml
+  tags:
+    - kubernetes
+    - install
+    - cni
+
+- name: "Kubernetes | Install | Deploy add-ons"
+  ansible.builtin.include_tasks: addons/main.yml
+  tags:
+    - kubernetes
+    - install
+    - addons
+
+- name: "Kubernetes | Install | Verify cluster"
+  ansible.builtin.include_tasks: verify/main.yml
+  tags:
+    - kubernetes
+    - install
+    - verify

@@ -1,0 +1,21 @@
+# ============================================================
+# inventories/staging/group_vars/loadbalancers.yml
+# Keepalived VRRP High Availability Configuration
+# ============================================================
+---
+# ------------------------------------------------------------
+# VRRP Cluster Settings
+# ------------------------------------------------------------
+keepalived_router_id: 51
+keepalived_vips:
+  - "192.168.56.30/24"
+
+# Sensitive: Store actual password in Ansible Vault (vault_keepalived_auth_pass)
+# Note: VRRP PASS authentication truncates strings to 8 characters
+keepalived_auth_pass: "{{ vault_keepalived_auth_pass | default('MySecret123') }}"
+
+# ------------------------------------------------------------
+# Service Health Check Settings
+# ------------------------------------------------------------
+keepalived_check_script_enabled: true
+keepalived_check_process: "haproxy"

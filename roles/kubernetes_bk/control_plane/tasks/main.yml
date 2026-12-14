@@ -1,0 +1,87 @@
+# ============================================================
+# roles/kubernetes/control_plane/tasks/main.yml — Control plane wrapper
+# Consolidated tasks - no base role dependency
+# ============================================================
+
+---
+- name: "Kubernetes | Control Plane | Common setup & prerequisites"
+  ansible.builtin.include_tasks: tasks/common/setup.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Install packages"
+  ansible.builtin.include_tasks: tasks/common/packages.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - packages
+
+- name: "Kubernetes | Control Plane | Configure kernel parameters"
+  ansible.builtin.include_tasks: tasks/common/sysctl.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - sysctl
+
+- name: "Kubernetes | Control Plane | Configure containerd runtime"
+  ansible.builtin.include_tasks: tasks/common/containerd.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - containerd
+
+- name: "Kubernetes | Control Plane | Configure firewall"
+  ansible.builtin.include_tasks: tasks/common/firewall.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - firewall
+
+- name: "Kubernetes | Control Plane | Configure kubelet"
+  ansible.builtin.include_tasks: tasks/common/kubelet.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - kubelet
+
+- name: "Kubernetes | Control Plane | Bootstrap control plane"
+  ansible.builtin.include_tasks: control_plane/init.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Manage join tokens"
+  ansible.builtin.include_tasks: control_plane/join_token.yml
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Setup kubeconfig"
+  ansible.builtin.include_tasks: control_plane/kubeconfig.yml
+  tags:
+    - kubernetes
+    - control-plane
+
+- name: "Kubernetes | Control Plane | Label and taint control plane nodes"
+  ansible.builtin.include_tasks: control_plane/labels_taints.yml
+  tags:
+    - kubernetes
+    - control-plane
+
+- name: "Kubernetes | Control Plane | Upload kubeadm config"
+  ansible.builtin.include_tasks: control_plane/upload_config.yml
+  tags:
+    - kubernetes
+    - control-plane
+
+- name: "Kubernetes | Control Plane | Join additional control plane nodes (HA)"
+  ansible.builtin.include_tasks: control_plane/join.yml
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - control-plane
+    - workers

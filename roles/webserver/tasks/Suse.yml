@@ -1,0 +1,46 @@
+# ============================================================
+# roles/webserver/tasks/Suse.yml — SUSE/openSUSE package installation
+# ============================================================
+
+---
+- name: "Webserver | SUSE | Add Nginx official repository"
+  community.general.zypper:
+    name: "https://nginx.org/packages/{{ 'sles' if ansible_facts['distribution'] == 'SLES' else 'opensuse' }}/{{ ansible_distribution_major_version }}/nginx.repo"
+    state: present
+  when: nginx_use_official_repo | default(true)
+  tags:
+    - packages
+
+- name: "Webserver | SUSE | Install Nginx"
+  community.general.zypper:
+    name: "{{ nginx_packages.Suse }}"
+    state: present
+  tags:
+    - packages
+    - nginx
+
+- name: "Webserver | SUSE | Install PHP and extensions"
+  community.general.zypper:
+    name: "{{ php_packages.Suse }}"
+    state: present
+  tags:
+    - packages
+    - php
+
+- name: "Webserver | SUSE | Install Certbot"
+  community.general.zypper:
+    name: "{{ certbot_packages.Suse }}"
+    state: present
+  when: ssl_provider == "letsencrypt"
+  tags:
+    - packages
+    - ssl
+
+- name: "Webserver | SUSE | Install Composer globally"
+  ansible.builtin.get_url:
+    url: https://getcomposer.org/composer-stable.phar
+    dest: /usr/local/bin/composer
+    mode: "0755"
+  tags:
+    - packages
+    - deploy

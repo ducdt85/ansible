@@ -1,0 +1,55 @@
+# ============================================================
+# roles/kubernetes/base/tasks/control_plane/join_token.yml — Manage kubeadm join tokens
+# ============================================================
+
+---
+- name: "Kubernetes | Control Plane | Generate join command for workers"
+  ansible.builtin.command: "kubeadm token create --print-join-command --ttl {{ kubeadm_token_ttl }} --usages {{ kubeadm_token_usages | join(',') }}"
+  register: kubeadm_join_command
+  changed_when: true
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Set join command fact"
+  ansible.builtin.set_fact:
+    kubeadm_join_cmd: "{{ kubeadm_join_command.stdout }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+
+- name: "Kubernetes | Control Plane | Create certificate key for additional control planes"
+  ansible.builtin.command: "kubeadm init phase upload-certs --upload-certs --config {{ kubeadm_conf_path }}"
+  register: cert_key_output
+  changed_when: true
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+    - ha
+
+- name: "Kubernetes | Control Plane | Set certificate key fact"
+  ansible.builtin.set_fact:
+    kubeadm_cert_key: "{{ cert_key_output.stdout_lines[-1] }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - control-plane
+    - bootstrap
+    - ha

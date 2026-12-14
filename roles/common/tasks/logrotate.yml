@@ -1,0 +1,22 @@
+# ============================================================
+# roles/common/tasks/logrotate.yml — logrotate configuration
+# ============================================================
+
+---
+- name: "Common | Logrotate | Install logrotate"
+  ansible.builtin.package:
+    name: logrotate
+    state: present
+  tags:
+    - logging
+
+- name: "Common | Logrotate | Configure logrotate"
+  ansible.builtin.template:
+    src: logrotate.conf.j2
+    dest: /etc/logrotate.conf
+    mode: "0644"
+    owner: root
+    group: root
+    backup: true
+  tags:
+    - logging

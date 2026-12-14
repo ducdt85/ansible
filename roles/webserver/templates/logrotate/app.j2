@@ -1,0 +1,15 @@
+# ============================================================
+# roles/webserver/templates/logrotate/app.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+/var/www/{{ web_domain }}/shared/storage/logs/*.log {
+    daily
+    missingok
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 www-data www-data
+    sharedscripts
+}

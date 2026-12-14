@@ -1,0 +1,54 @@
+# ============================================================
+# group_vars/staging.yml — Staging-specific overrides
+# ============================================================
+
+environment: staging
+
+# Application versions (may differ from prod)
+app_version: "v2.5.0-rc.1"
+nginx_version: "latest"
+php_version: "8.3"
+
+# Resource limits (staging grade - lower)
+php_memory_limit: "256M"
+php_max_execution_time: 120
+nginx_worker_processes: 2
+nginx_worker_connections: 1024
+
+# Database (staging)
+postgresql_max_connections: 50
+postgresql_shared_buffers: "128MB"
+postgresql_effective_cache_size: "512MB"
+postgresql_work_mem: "2MB"
+postgresql_maintenance_work_mem: "32MB"
+mysql_max_connections: 50
+mysql_innodb_buffer_pool_size: "128M"
+mysql_innodb_log_file_size: "32M"
+
+# SSL / TLS (self-signed or staging certs)
+ssl_provider: "letsencrypt"
+ssl_protocols: "TLSv1.2 TLSv1.3"
+ssl_ciphers: "HIGH:!aNULL:!MD5"
+
+# Monitoring
+prometheus_scrape_interval: "30s"
+prometheus_retention_days: 7
+
+# Backup
+backup_schedule: "0 3 * * 0"
+backup_retention_days: 7
+backup_encrypt: false
+
+# Container runtime
+container_runtime: "containerd"  # "containerd", "docker", or "cri-o"
+
+# Firewall
+firewall_default_incoming: "deny"
+firewall_default_outgoing: "allow"
+
+# Rate limiting
+nginx_rate_limit: "5r/s"
+nginx_rate_limit_burst: 10
+
+# Load balancer
+haproxy_mode: staging

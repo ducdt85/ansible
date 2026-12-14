@@ -1,0 +1,12 @@
+---
+- name: Combine common and Debian packages
+  ansible.builtin.set_fact:
+    _debian_packages: "{{ (pkg_install_list | default([])) + (pkg_install_debian | default([])) }}"
+
+- name: Install packages on Debian/Ubuntu
+  ansible.builtin.apt:
+    name: "{{ _debian_packages }}"
+    state: "{{ pkg_install_state | default('present') }}"
+    update_cache: "{{ pkg_install_update_cache | default(true) }}"
+    cache_valid_time: 3600
+  when: _debian_packages | length > 0

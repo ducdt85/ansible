@@ -1,0 +1,39 @@
+# ============================================================
+# roles/database/tasks/replication.yml — Database replication setup
+# ============================================================
+
+---
+- name: "Database | Replication | PostgreSQL | Configure replication settings"
+  ansible.builtin.template:
+    src: postgresql/postgresql.replication.conf.j2
+    dest: "{{ postgresql_conf_path }}.replication"
+    mode: "0644"
+    owner: postgres
+    group: postgres
+  notify: Restart postgresql
+  when: db_engine == "postgresql" and postgresql_replica_mode in ["sync", "async"]
+  tags:
+    - database
+    - replication
+
+- name: "Database | Replication | PostgreSQL | Create replication slot (primary)"
+  community.postgresql.postgresql_replication_slot:
+    name: "slot_{{ inventory_hostname }}"
+    state: present
+  become: true
+  become_user: postgres
+  when: db_engine == "postgresql" and postgresql_replica_mode == "sync" and inventory_hostname == groups['databases'][0]
+  tags:
+    - database
+    - replication
+
+- name: "Database | Replication | MySQL | Configure replication settings"
+  ansible.builtin.template:
+    src: mysql/replication.cnf.j2
+    dest: "{{ mysql_conf_path }}.replication"
+    mode: "0644"
+  notify: Restart mysql
+  when: db_engine == "mysql" and mysql_replica_mode in ["sync", "async"]
+  tags:
+    - database
+    - replication

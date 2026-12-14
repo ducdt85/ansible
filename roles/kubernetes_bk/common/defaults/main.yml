@@ -1,0 +1,190 @@
+# ============================================================
+# roles/kubernetes/base/defaults/main.yml — User-configurable defaults
+# All variables here can be overridden in group_vars, host_vars,
+# inventory, or CLI with --extra-vars
+# ============================================================
+
+# --- Kubernetes Version ----------------------------------------
+# Kubernetes version to install (without 'v' prefix for packages)
+kubernetes_version: "1.30.0"
+# Kubernetes repo version (e.g., "v1.30" for apt/yum repo path)
+kubernetes_repo_version: "v1.30"
+
+# --- Container Runtime -----------------------------------------
+container_runtime: "containerd"
+containerd_version: ""  # Empty = distro default
+containerd_config_path: "/etc/containerd/config.toml"
+containerd_cni_bin_dir: "/opt/cni/bin"
+containerd_cni_conf_dir: "/etc/cni/net.d"
+
+# --- CNI Configuration -----------------------------------------
+# Options: calico, flannel, cilium, none (deploy CNI after worker join)
+cni: "calico"
+cni_version: ""  # Empty = latest compatible with kubernetes_version
+
+# Calico specific
+calico_version: "v3.28.0"
+calico_ipv4pool_cidr: "10.244.0.0/16"
+calico_ipv4pool_ipip_mode: "Always"
+calico_vxlan_mode: "Never"
+calico_mtu: 1440
+calico_typha_enabled: false
+calico_typha_replicas: 3
+
+# Flannel specific
+flannel_version: "v0.26.0"
+flannel_backend: "vxlan"
+flannel_subnet: "10.244.0.0/16"
+flannel_mtu: 1450
+
+# Cilium specific
+cilium_version: "1.16"
+cilium_cluster_name: "cluster.local"
+cilium_encryption: false
+cilium_hubble_enabled: true
+cilium_hubble_ui_enabled: false
+
+# --- Control Plane Configuration -------------------------------
+# Kubernetes control plane endpoint (VIP, load balancer, or first control-plane IP)
+# Must be set in inventory [k8s_cluster:vars] for HA
+control_plane_endpoint: ""
+control_plane_endpoint_port: 6443
+
+# Control plane node labels and taints
+control_plane_labels:
+  node-role.kubernetes.io/control-plane: ""
+control_plane_taints:
+  - key: "node-role.kubernetes.io/control-plane"
+    effect: "NoSchedule"
+
+# --- Worker Configuration --------------------------------------
+worker_labels: {}
+worker_taints: {}
+
+# --- kubelet Configuration -------------------------------------
+kubelet_extra_args: {}
+# Example:
+# kubelet_extra_args:
+#   max-pods: "110"
+#   kube-reserved: "cpu=500m,memory=1Gi"
+#   system-reserved: "cpu=500m,memory=1Gi"
+
+# --- Certificate Configuration ---------------------------------
+# Extra SANs for API server certificate
+cert_extra_sans: []
+# Custom CA (if using external CA, provide in vault)
+# kubernetes_ca_cert: ""
+# kubernetes_ca_key: ""
+# etcd_ca_cert: ""
+# etcd_ca_key: ""
+
+# --- etcd Configuration ----------------------------------------
+etcd_data_dir: "/var/lib/etcd"
+etcd_extra_args: {}
+# Example:
+# etcd_extra_args:
+#   quota-backend-bytes: "8589934592"
+
+# --- Network Configuration -------------------------------------
+# Pod network CIDR (must match CNI config)
+pod_network_cidr: "10.244.0.0/16"
+# Service CIDR
+service_cidr: "10.96.0.0/12"
+# DNS domain
+dns_domain: "cluster.local"
+
+# --- Feature Gates ---------------------------------------------
+feature_gates: {}
+# Example:
+# feature_gates:
+#   RotateKubeletServerCertificate: true
+#   ServiceTopology: true
+
+# --- Add-ons (can be disabled by setting to false) ----------------------
+# Install metrics-server
+metrics_server_enabled: false
+metrics_server_version: "v0.7.0"
+
+# Install NGINX Ingress Controller
+nginx_ingress_enabled: false
+nginx_ingress_version: "1.10.0"
+nginx_ingress_namespace: "ingress-nginx"
+
+# Install cert-manager
+cert_manager_enabled: false
+cert_manager_version: "v1.14.0"
+cert_manager_namespace: "cert-manager"
+
+# Install local-path-provisioner (storage class)
+local_path_provisioner_enabled: false
+local_path_provisioner_version: "v0.0.30"
+local_path_provisioner_storage_class: "local-path"
+local_path_provisioner_default_class: true
+
+# Install MetalLB (LoadBalancer for bare metal)
+metallb_enabled: false
+metallb_version: "v0.14.0"
+metallb_namespace: "metallb-system"
+metallb_address_pool: ""  # Required if enabled, e.g., "192.168.1.200-192.168.1.220"
+metallb_l2_advertisement: true
+
+# Install Longhorn (distributed block storage)
+longhorn_enabled: false
+longhorn_version: "v1.6.0"
+longhorn_namespace: "longhorn-system"
+
+# --- Firewall Ports --------------------------------------------
+# Ports opened on all k8s nodes (merged with common firewall_allowed_ports)
+kubernetes_firewall_ports:
+  - "6443/tcp"    # Kubernetes API server
+  - "2379:2380/tcp"  # etcd client/server
+  - "10250/tcp"   # Kubelet API
+  - "10251/tcp"   # kube-scheduler
+  - "10252/tcp"   # kube-controller-manager
+  - "10255/tcp"   # kubelet read-only (if enabled)
+  - "30000:32767/tcp"  # NodePort services
+
+# CNI-specific ports (added conditionally)
+# Calico: 179/tcp (BGP), 4789/udp (VXLAN), 5473/tcp (Typha)
+# Flannel: 8285/udp (VXLAN), 8472/udp (VXLAN)
+# Cilium: 4240/tcp (health), 8472/udp (VXLAN), 179/tcp (BGP)
+
+# --- Upgrade / Maintenance -------------------------------------
+# Hold kubernetes packages to prevent accidental upgrades
+kubernetes_hold_packages: true
+# Drain node before upgrade (for maintenance playbook)
+kubernetes_drain_options: "--ignore-daemonsets --delete-emptydir-data --force"
+
+# --- Image Repository ------------------------------------------
+# Custom image repository (for air-gapped or mirror)
+image_repository: "registry.k8s.io"
+# Pause image for sandbox
+pause_image: "{{ image_repository }}/pause:3.10"
+
+# --- Validation ------------------------------------------------
+# Validate kubeadm config before apply
+kubeadm_config_validate: true
+# Wait timeout for kubeadm init/join
+kubeadm_timeout: 300
+
+# --- Kubeadm Token Settings --------------------------------------
+# Token TTL
+kubeadm_token_ttl: "24h"
+# Token usages
+kubeadm_token_usages:
+  - "signing"
+  - "authentication"
+
+# --- Verification ----------------------------------------------
+kubernetes_verify_expected_nodes: 0  # 0 = auto-detect from inventory
+kubernetes_verify_node_timeout: 300
+kubernetes_verify_system_pods: true
+kubernetes_verify_api: true
+kubernetes_verify_networking: true
+kubernetes_verify_summary: true
+kubernetes_verify_strict_node_count: true
+kubernetes_verify_pod_namespaces:
+  - kube-system
+  - calico-system
+  - kube-flannel
+  - cilium

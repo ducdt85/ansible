@@ -1,0 +1,108 @@
+# ============================================================
+# roles/webserver/tasks/app.yml — application deployment
+# Cross-platform compatible
+# ============================================================
+
+---
+- name: "Webserver | App | Create application directory structure"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    mode: "0755"
+  loop:
+    - "{{ web_root }}"
+    - "{{ web_root_releases }}"
+    - "{{ web_root_shared }}"
+    - "{{ web_root_shared }}/storage"
+    - "{{ web_root_shared }}/bootstrap/cache"
+  tags:
+    - deploy
+
+- name: "Webserver | App | Create .env directory"
+  ansible.builtin.file:
+    path: "{{ web_root_shared }}/.env"
+    state: directory
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    mode: "0755"
+  tags:
+    - deploy
+
+- name: "Webserver | App | Deploy current release symlink"
+  ansible.builtin.file:
+    src: "{{ web_root_releases }}/{{ app_version }}"
+    dest: "{{ web_root_current }}"
+    state: link
+    force: true
+  tags:
+    - deploy
+
+- name: "Webserver | App | Set permissions for shared directories"
+  ansible.builtin.file:
+    path: "{{ web_root_shared }}/{{ item }}"
+    state: directory
+    owner: "www-data"
+    group: "www-data"
+    mode: "0775"
+    recurse: true
+  loop:
+    - storage
+    - bootstrap/cache
+  tags:
+    - deploy
+
+- name: "Webserver | App | Deploy .env file"
+  ansible.builtin.template:
+    src: app/env.j2
+    dest: "{{ web_root_shared }}/.env/.env"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    mode: "0640"
+  no_log: true
+  tags:
+    - deploy
+
+- name: "Webserver | App | Link shared directories in release"
+  ansible.builtin.file:
+    src: "{{ web_root_shared }}/{{ item }}"
+    dest: "{{ web_root_releases }}/{{ app_version }}/{{ item }}"
+    state: link
+    force: true
+  loop:
+    - storage
+    - bootstrap/cache
+    - .env
+  tags:
+    - deploy
+
+- name: "Webserver | App | Run composer install (if composer.json exists)"
+  ansible.builtin.command:
+    cmd: "composer install --no-dev --optimize-autoloader --no-interaction"
+    chdir: "{{ web_root_releases }}/{{ app_version }}"
+  become_user: "{{ deploy_user }}"
+  when:
+    - app_composer_install | default(true)
+    - '"composer.json" in (web_root_releases + "/" + app_version) | ansible.builtin.fileglob'
+  tags:
+    - deploy
+
+- name: "Webserver | App | Clear and cache config (Laravel example)"
+  ansible.builtin.command:
+    cmd: "php artisan config:cache && php artisan route:cache && php artisan view:cache"
+    chdir: "{{ web_root_releases }}/{{ app_version }}"
+  become_user: "{{ deploy_user }}"
+  when: app_laravel | default(false)
+  tags:
+    - deploy
+
+- name: "Webserver | App | Run migrations (Laravel example)"
+  ansible.builtin.command:
+    cmd: "php artisan migrate --force"
+    chdir: "{{ web_root_releases }}/{{ app_version }}"
+  become_user: "{{ deploy_user }}"
+  when: app_laravel | default(false) and app_run_migrations | default(true)
+  tags:
+    - deploy
+    - migrate

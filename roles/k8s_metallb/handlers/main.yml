@@ -1,0 +1,5 @@
+---
+- name: Cleanup temporary rendered values file
+  ansible.builtin.file:
+    path: "{{ helm_base_temp_values_prefix }}-{{ helm_base_namespace }}-{{ helm_base_release_name }}.yml"
+    state: absent

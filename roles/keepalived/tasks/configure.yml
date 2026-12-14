@@ -1,0 +1,29 @@
+# ============================================================
+# roles/keepalived/tasks/configure.yml — kernel & config setup
+# ============================================================
+---
+- name: Allow processes to bind to non-local VIP addresses
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_nonlocal_bind
+    value: "1"
+    state: present
+    reload: true
+  when: keepalived_sysctl_nonlocal_bind | bool
+
+- name: Ensure Keepalived configuration directory exists
+  ansible.builtin.file:
+    path: "{{ keepalived_config_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy Keepalived configuration
+  ansible.builtin.template:
+    src: keepalived.cfg.j2
+    dest: "{{ keepalived_config_path }}"
+    owner: root
+    group: root
+    mode: "0640"
+    validate: "{{ keepalived_bin_path }} -t -f %s"
+  notify: Reload keepalived

@@ -1,0 +1,27 @@
+# ============================================================
+# roles/monitoring/templates/alertmanager/docker-compose.yml.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+version: '3.8'
+
+services:
+  alertmanager:
+    image: prom/alertmanager:{{ alertmanager_version }}
+    container_name: alertmanager
+    restart: unless-stopped
+    ports:
+      - "{{ alertmanager_port }}:9093"
+    volumes:
+      - /opt/alertmanager/config:/etc/alertmanager:ro
+      - /opt/alertmanager/data:/alertmanager
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
+      - '--web.external-url=http://localhost:{{ alertmanager_port }}'
+    networks:
+      - monitoring
+
+networks:
+  monitoring:
+    driver: bridge

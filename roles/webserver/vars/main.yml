@@ -1,0 +1,162 @@
+# ============================================================
+# roles/webserver/vars/main.yml — Internal computed variables
+# ============================================================
+
+# --- OS Detection (inherited from common role) -----------------
+# These are computed in common/vars/main.yml and available here
+# distribution_family: "{{ os_family_map.get(ansible_facts['distribution'], ansible_facts['os_family']) }}"
+# pkg_mgr: "{{ package_manager_map.get(distribution_family, 'apt') }}"
+
+# --- Package Names by Distribution ------------------------------
+nginx_packages:
+  Debian:
+    - "nginx"
+  RedHat:
+    - "nginx"
+  Suse:
+    - "nginx"
+  Archlinux:
+    - "nginx"
+
+php_packages:
+  Debian:
+    - "php{{ php_version }}-fpm"
+    - "php{{ php_version }}-cli"
+    - "php{{ php_version }}-common"
+    - "php{{ php_version }}-mysql"
+    - "php{{ php_version }}-pgsql"
+    - "php{{ php_version }}-redis"
+    - "php{{ php_version }}-curl"
+    - "php{{ php_version }}-gd"
+    - "php{{ php_version }}-mbstring"
+    - "php{{ php_version }}-xml"
+    - "php{{ php_version }}-zip"
+    - "php{{ php_version }}-bcmath"
+    - "php{{ php_version }}-intl"
+    - "php{{ php_version }}-opcache"
+  RedHat:
+    - "php{{ php_version }}-php-fpm"
+    - "php{{ php_version }}-php-cli"
+    - "php{{ php_version }}-php-common"
+    - "php{{ php_version }}-php-mysqlnd"
+    - "php{{ php_version }}-php-pgsql"
+    - "php{{ php_version }}-php-redis"
+    - "php{{ php_version }}-php-curl"
+    - "php{{ php_version }}-php-gd"
+    - "php{{ php_version }}-php-mbstring"
+    - "php{{ php_version }}-php-xml"
+    - "php{{ php_version }}-php-zip"
+    - "php{{ php_version }}-php-bcmath"
+    - "php{{ php_version }}-php-intl"
+    - "php{{ php_version }}-php-opcache"
+  Suse:
+    - "php{{ php_version }}-fpm"
+    - "php{{ php_version }}-cli"
+    - "php{{ php_version }}-mysql"
+    - "php{{ php_version }}-pgsql"
+    - "php{{ php_version }}-redis"
+    - "php{{ php_version }}-curl"
+    - "php{{ php_version }}-gd"
+    - "php{{ php_version }}-mbstring"
+    - "php{{ php_version }}-xml"
+    - "php{{ php_version }}-zip"
+    - "php{{ php_version }}-bcmath"
+    - "php{{ php_version }}-intl"
+    - "php{{ php_version }}-opcache"
+  Archlinux:
+    - "php"
+    - "php-fpm"
+
+certbot_packages:
+  Debian:
+    - "certbot"
+    - "python3-certbot-nginx"
+  RedHat:
+    - "certbot"
+    - "python3-certbot-nginx"
+  Suse:
+    - "certbot"
+  Archlinux:
+    - "certbot"
+    - "certbot-nginx"
+
+# --- Service Names by Distribution ------------------------------
+service_names:
+  nginx:
+    Debian: "nginx"
+    RedHat: "nginx"
+    Suse: "nginx"
+    Archlinux: "nginx"
+  php_fpm:
+    Debian: "php{{ php_version }}-fpm"
+    RedHat: "php{{ php_version }}-php-fpm"
+    Suse: "php{{ php_version }}-fpm"
+    Archlinux: "php-fpm"
+  certbot_timer:
+    Debian: "certbot.timer"
+    RedHat: "certbot-renew.timer"
+    Suse: "certbot.timer"
+    Archlinux: "certbot.timer"
+
+# --- Configuration Paths by Distribution ------------------------
+config_paths:
+  nginx_conf:
+    Debian: "/etc/nginx/nginx.conf"
+    RedHat: "/etc/nginx/nginx.conf"
+    Suse: "/etc/nginx/nginx.conf"
+    Archlinux: "/etc/nginx/nginx.conf"
+  nginx_sites_available:
+    Debian: "/etc/nginx/sites-available"
+    RedHat: "/etc/nginx/sites-available"
+    Suse: "/etc/nginx/sites-available"
+    Archlinux: "/etc/nginx/sites-available"
+  nginx_sites_enabled:
+    Debian: "/etc/nginx/sites-enabled"
+    RedHat: "/etc/nginx/sites-enabled"
+    Suse: "/etc/nginx/sites-enabled"
+    Archlinux: "/etc/nginx/sites-enabled"
+  nginx_conf_d:
+    Debian: "/etc/nginx/conf.d"
+    RedHat: "/etc/nginx/conf.d"
+    Suse: "/etc/nginx/conf.d"
+    Archlinux: "/etc/nginx/conf.d"
+  php_fpm_conf:
+    Debian: "/etc/php/{{ php_version }}/fpm/php-fpm.conf"
+    RedHat: "/etc/opt/remi/php{{ php_version }}/php-fpm.conf"
+    Suse: "/etc/php{{ php_version }}/fpm/php-fpm.conf"
+    Archlinux: "/etc/php/php-fpm.conf"
+  php_fpm_pool_d:
+    Debian: "/etc/php/{{ php_version }}/fpm/pool.d"
+    RedHat: "/etc/opt/remi/php{{ php_version }}/php-fpm.d"
+    Suse: "/etc/php{{ php_version }}/fpm/pool.d"
+    Archlinux: "/etc/php/php-fpm.d"
+  php_ini:
+    Debian: "/etc/php/{{ php_version }}/fpm/php.ini"
+    RedHat: "/etc/opt/remi/php{{ php_version }}/php.ini"
+    Suse: "/etc/php{{ php_version }}/fpm/php.ini"
+    Archlinux: "/etc/php/php.ini"
+  opcache_ini:
+    Debian: "/etc/php/{{ php_version }}/fpm/conf.d/99-opcache.ini"
+    RedHat: "/etc/opt/remi/php{{ php_version }}/php.d/99-opcache.ini"
+    Suse: "/etc/php{{ php_version }}/fpm/conf.d/99-opcache.ini"
+    Archlinux: "/etc/php/conf.d/99-opcache.ini"
+
+# --- Resolved values for templates ------------------------------
+nginx_service: "{{ service_names.nginx[distribution_family] }}"
+php_fpm_service: "{{ service_names.php_fpm[distribution_family] }}"
+certbot_timer_service: "{{ service_names.certbot_timer[distribution_family] }}"
+nginx_conf_path: "{{ config_paths.nginx_conf[distribution_family] }}"
+nginx_sites_available_path: "{{ config_paths.nginx_sites_available[distribution_family] }}"
+nginx_sites_enabled_path: "{{ config_paths.nginx_sites_enabled[distribution_family] }}"
+nginx_conf_d_path: "{{ config_paths.nginx_conf_d[distribution_family] }}"
+php_fpm_conf_path: "{{ config_paths.php_fpm_conf[distribution_family] }}"
+php_fpm_pool_d_path: "{{ config_paths.php_fpm_pool_d[distribution_family] }}"
+php_ini_path: "{{ config_paths.php_ini[distribution_family] }}"
+opcache_ini_path: "{{ config_paths.opcache_ini[distribution_family] }}"
+
+# --- Web Root ---------------------------------------------------
+web_root: "/var/www/{{ web_domain }}"
+web_root_public: "{{ web_root }}/public"
+web_root_shared: "{{ web_root }}/shared"
+web_root_releases: "{{ web_root }}/releases"
+web_root_current: "{{ web_root }}/current"

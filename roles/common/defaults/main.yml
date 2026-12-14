@@ -1,0 +1,103 @@
+# ============================================================
+# roles/common/defaults/main.yml — User-configurable defaults
+# All variables here can be overridden in group_vars, host_vars,
+# inventory, or CLI with --extra-vars
+# ============================================================
+
+# --- General ---------------------------------------------------
+# User and group for application deployment
+deploy_user: "deploy"
+deploy_group: "deploy"
+deploy_shell: "/bin/bash"
+deploy_home: "/home/{{ deploy_user }}"
+deploy_ssh_keys: []
+
+# --- Time & Locale ---------------------------------------------
+timezone: "UTC"
+locale_lang: "en_US.UTF-8"
+
+# --- Package Management ----------------------------------------
+# Packages installed on all hosts (cross-platform)
+common_packages:
+  Debian:
+    - curl
+    - jq
+    - unzip
+    - chrony
+    - rsyslog
+    - ufw
+    - ca-certificates
+    - gnupg
+    - lsb-release
+  RedHat:
+    - curl
+    - jq
+    - unzip
+    - chrony
+    - rsyslog
+    - firewalld
+    - ca-certificates
+    - gnupg2
+  Suse:
+    - curl
+    - jq
+    - unzip
+    - chrony
+    - rsyslog
+    - firewalld
+    - ca-certificates
+    - gpg2
+  Archlinux:
+    - curl
+    - jq
+    - unzip
+    - chrony
+    - rsyslog
+    - ufw
+    - ca-certificates
+    - gnupg
+
+# --- Security Hardening ----------------------------------------
+ssh_permit_root_login: "no"
+ssh_password_authentication: "yes"
+ssh_port: 22
+fail2ban_enabled: true
+fail2ban_bantime: 3600
+fail2ban_findtime: 600
+fail2ban_maxretry: 5
+
+# --- Firewall (cross-platform abstraction) ---------------------
+# Default firewall: ufw (Debian/Ubuntu), firewalld (RHEL/Fedora/SUSE), nftables (Arch)
+firewall_backend: "auto"  # auto, ufw, firewalld, nftables
+firewall_default_incoming: "deny"
+firewall_default_outgoing: "allow"
+firewall_allowed_ports:
+  - "22/tcp"
+  - "80/tcp"
+  - "443/tcp"
+
+# --- NTP / Time Sync -------------------------------------------
+chrony_servers:
+  - "pool.ntp.org"
+  - "time.cloudflare.com"
+chrony_allow_networks:
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+
+# --- Logging ---------------------------------------------------
+syslog_host: ""  # Set to IP if centralized logging
+logrotate_retention: 14
+
+# --- DNS -------------------------------------------------------
+dns_servers:
+  - "1.1.1.1"
+  - "8.8.8.8"
+
+# --- Kernel / Performance Tuning -------------------------------
+sysctl_network_tuning: true
+sysctl_memory_tuning: true
+sysctl_file_limits: true
+
+# --- Python interpreter (auto-detect preferred) ----------------
+ansible_python_interpreter: "auto"

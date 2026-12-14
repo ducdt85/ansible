@@ -1,0 +1,29 @@
+---
+- name: Initialize first control plane node
+  ansible.builtin.include_tasks: init.yml
+  when: inventory_hostname == groups['k8s_masters'][0]
+  tags: [control_plane, init]
+
+- name: Configure kubeconfig for root and ansible user on first master
+  ansible.builtin.include_tasks: kubeconfig.yml
+  when: inventory_hostname == groups['k8s_masters'][0]
+  tags: [control_plane, kubeconfig]
+
+- name: Deploy CNI network plugin ({{ k8s_cni_plugin }})
+  ansible.builtin.include_tasks: cni.yml
+  when: inventory_hostname == groups['k8s_masters'][0]
+  tags: [control_plane, cni]
+
+- name: Join secondary control plane nodes (HA mode)
+  ansible.builtin.include_tasks: join.yml
+  when:
+    - groups['k8s_masters'] | length > 1
+    - inventory_hostname != groups['k8s_masters'][0]
+  tags: [control_plane, join]
+
+- name: Configure kubeconfig on secondary control plane nodes
+  ansible.builtin.include_tasks: kubeconfig.yml
+  when:
+    - groups['k8s_masters'] | length > 1
+    - inventory_hostname != groups['k8s_masters'][0]
+  tags: [control_plane, kubeconfig]

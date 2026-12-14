@@ -1,0 +1,49 @@
+# ============================================================
+# roles/monitoring/tasks/prometheus.yml — Prometheus deployment
+# ============================================================
+
+---
+- name: "Monitoring | Prometheus | Create directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ prometheus_storage_path }}"
+    - "{{ prometheus_config_path }}"
+    - "{{ prometheus_rules_path }}"
+  tags:
+    - prometheus
+
+- name: "Monitoring | Prometheus | Deploy config"
+  ansible.builtin.template:
+    src: prometheus/prometheus.yml.j2
+    dest: "{{ prometheus_config_path }}/prometheus.yml"
+    mode: "0644"
+  tags:
+    - prometheus
+
+- name: "Monitoring | Prometheus | Deploy alert rules"
+  ansible.builtin.template:
+    src: prometheus/alerts.yml.j2
+    dest: "{{ prometheus_rules_path }}/alerts.yml"
+    mode: "0644"
+  tags:
+    - prometheus
+
+- name: "Monitoring | Prometheus | Deploy docker-compose"
+  ansible.builtin.template:
+    src: prometheus/docker-compose.yml.j2
+    dest: "{{ docker_compose_paths.prometheus.project_src }}/docker-compose.yml"
+    mode: "0644"
+  tags:
+    - prometheus
+
+- name: "Monitoring | Prometheus | Start container"
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_compose_paths.prometheus.project_src }}"
+    state: present
+  tags:
+    - prometheus

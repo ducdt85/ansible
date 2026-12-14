@@ -1,0 +1,84 @@
+# ============================================================
+# roles/webserver/tasks/verify.yml — post-deploy verification
+# ============================================================
+
+---
+- name: "Webserver | Verify | Test nginx configuration"
+  ansible.builtin.command:
+    cmd: nginx -t
+  changed_when: false
+  failed_when: false
+  register: nginx_test
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Assert nginx config is valid"
+  ansible.builtin.assert:
+    that:
+      - nginx_test.rc == 0
+    fail_msg: "Nginx configuration test failed: {{ nginx_test.stderr }}"
+    success_msg: "Nginx configuration OK"
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Test PHP-FPM configuration"
+  ansible.builtin.command:
+    cmd: "php-fpm{{ php_version }} -t"
+  changed_when: false
+  failed_when: false
+  register: php_fpm_test
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Assert PHP-FPM config is valid"
+  ansible.builtin.assert:
+    that:
+      - php_fpm_test.rc == 0
+    fail_msg: "PHP-FPM configuration test failed: {{ php_fpm_test.stderr }}"
+    success_msg: "PHP-FPM configuration OK"
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Check nginx is responding"
+  ansible.builtin.uri:
+    url: "http://localhost"
+    method: GET
+    status_code: 200,301,302
+    timeout: 10
+  register: nginx_response
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Check HTTPS is responding"
+  ansible.builtin.uri:
+    url: "https://localhost"
+    method: GET
+    status_code: 200,301,302
+    timeout: 10
+    validate_certs: false
+  register: https_response
+  when: ssl_enabled | default(true)
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Check PHP-FPM status page"
+  ansible.builtin.uri:
+    url: "http://localhost/php_status"
+    method: GET
+    status_code: 200
+    timeout: 5
+  register: php_status
+  tags:
+    - verify
+
+- name: "Webserver | Verify | Print verification summary"
+  ansible.builtin.debug:
+    msg:
+      - "=== Verification Summary ==="
+      - "Nginx config: {{ 'OK' if nginx_test.rc == 0 else 'FAILED' }}"
+      - "PHP-FPM config: {{ 'OK' if php_fpm_test.rc == 0 else 'FAILED' }}"
+      - "HTTP response: {{ nginx_response.status if nginx_response is defined else 'SKIPPED' }}"
+      - "HTTPS response: {{ https_response.status if https_response is defined else 'SKIPPED' }}"
+      - "PHP-FPM status: {{ 'OK' if php_status.status == 200 else 'FAILED' }}"
+  tags:
+    - verify

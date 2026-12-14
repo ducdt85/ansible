@@ -1,0 +1,44 @@
+# ============================================================
+# roles/webserver/tasks/Archlinux.yml — Arch Linux / Manjaro package installation
+# ============================================================
+
+---
+- name: "Webserver | Archlinux | Update pacman cache"
+  community.general.pacman:
+    update_cache: true
+  tags:
+    - packages
+
+- name: "Webserver | Archlinux | Install Nginx"
+  community.general.pacman:
+    name: "{{ nginx_packages.Archlinux }}"
+    state: present
+  tags:
+    - packages
+    - nginx
+
+- name: "Webserver | Archlinux | Install PHP and extensions"
+  community.general.pacman:
+    name: "{{ php_packages.Archlinux }}"
+    state: present
+  tags:
+    - packages
+    - php
+
+- name: "Webserver | Archlinux | Install Certbot"
+  community.general.pacman:
+    name: "{{ certbot_packages.Archlinux }}"
+    state: present
+  when: ssl_provider == "letsencrypt"
+  tags:
+    - packages
+    - ssl
+
+- name: "Webserver | Archlinux | Install Composer globally"
+  ansible.builtin.get_url:
+    url: https://getcomposer.org/composer-stable.phar
+    dest: /usr/local/bin/composer
+    mode: "0755"
+  tags:
+    - packages
+    - deploy

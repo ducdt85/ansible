@@ -1,0 +1,12 @@
+---
+- name: Ensure mandatory Helm release variables are provided
+  ansible.builtin.assert:
+    that:
+      - helm_base_release_name | length > 0
+      - helm_base_namespace | length > 0
+      - helm_base_state in helm_base_allowed_states
+      - helm_base_state == 'absent' or (helm_base_chart_ref | length > 0)
+    fail_msg: >
+      Invalid configuration for helm_base. Ensure 'helm_base_release_name',
+      'helm_base_namespace', and 'helm_base_chart_ref' (when state=present) are set.
+    quiet: true

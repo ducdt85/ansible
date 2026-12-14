@@ -1,0 +1,41 @@
+# ============================================================
+# roles/monitoring/tasks/alertmanager.yml — Alertmanager deployment
+# ============================================================
+
+---
+- name: "Monitoring | Alertmanager | Create directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /opt/alertmanager
+    - /opt/alertmanager/data
+    - /opt/alertmanager/config
+  tags:
+    - alertmanager
+
+- name: "Monitoring | Alertmanager | Deploy config"
+  ansible.builtin.template:
+    src: alertmanager/alertmanager.yml.j2
+    dest: /opt/alertmanager/config/alertmanager.yml
+    mode: "0644"
+  tags:
+    - alertmanager
+
+- name: "Monitoring | Alertmanager | Deploy docker-compose"
+  ansible.builtin.template:
+    src: alertmanager/docker-compose.yml.j2
+    dest: /opt/alertmanager/docker-compose.yml
+    mode: "0644"
+  tags:
+    - alertmanager
+
+- name: "Monitoring | Alertmanager | Start container"
+  community.docker.docker_compose_v2:
+    project_src: /opt/alertmanager
+    state: present
+  tags:
+    - alertmanager

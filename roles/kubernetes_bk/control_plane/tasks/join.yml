@@ -1,0 +1,202 @@
+# ============================================================
+# roles/kubernetes/base/tasks/control_plane/join.yml — Join additional control plane nodes (HA)
+# ============================================================
+
+---
+- name: "Kubernetes | Control Plane HA | Check if this is an additional control plane node"
+  ansible.builtin.set_fact:
+    is_additional_cp: "{{ inventory_hostname != groups['k8s_control_plane'][0] }}"
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Check if already joined"
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Get join command with certificate key from first control plane"
+  ansible.builtin.command: >
+    kubeadm token create --print-join-command
+    --ttl {{ kubeadm_token_ttl }}
+    --usages {{ kubeadm_token_usages | join(',') }}
+    --certificate-key {{ kubeadm_cert_key }}
+  register: kubeadm_cp_join_command
+  changed_when: true
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Set CP join command fact"
+  ansible.builtin.set_fact:
+    kubeadm_cp_join_cmd: "{{ kubeadm_cp_join_command.stdout }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Get control plane endpoint from first control plane"
+  ansible.builtin.command: "kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'"
+  register: cp_endpoint
+  changed_when: false
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  become: true
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+  when: groups['k8s_control_plane'] | length > 1
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Join additional control plane node"
+  ansible.builtin.command: "{{ kubeadm_cp_join_cmd }} --control-plane"
+  when:
+    - is_additional_cp | bool
+    - not kubelet_conf.stat.exists
+  register: kubeadm_cp_join
+  timeout: "{{ kubeadm_timeout }}"
+  changed_when: "'This node has joined the cluster' in kubeadm_cp_join.stdout"
+  failed_when: kubeadm_cp_join.rc != 0 and 'already joined' not in kubeadm_cp_join.stderr
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Wait for kubelet to be ready on additional CP"
+  ansible.builtin.wait_for:
+    path: /etc/kubernetes/kubelet.conf
+    timeout: 120
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Setup kubeconfig for root on additional CP"
+  ansible.builtin.file:
+    path: /root/.kube
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Copy admin.conf for root on additional CP"
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: /root/.kube/config
+    remote_src: true
+    mode: "0600"
+    owner: root
+    group: root
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Copy admin.conf for ansible user on additional CP"
+  ansible.builtin.file:
+    path: "{{ deploy_home }}/.kube"
+    state: directory
+    mode: "0755"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Copy admin.conf for ansible user on additional CP"
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ deploy_home }}/.kube/config"
+    remote_src: true
+    mode: "0600"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Wait for API server to respond on additional CP"
+  ansible.builtin.uri:
+    url: "https://{{ control_plane_endpoint }}:{{ control_plane_endpoint_port }}/healthz"
+    validate_certs: false
+    status_code: 200
+    return_content: true
+  register: api_health
+  until: "'ok' in api_health.content"
+  retries: 30
+  delay: 10
+  when: is_additional_cp | bool
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Label additional control plane nodes"
+  kubernetes.core.k8s_label:
+    name: "{{ inventory_hostname }}"
+    labels: "{{ control_plane_labels }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+  when: is_additional_cp | bool
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join
+
+- name: "Kubernetes | Control Plane HA | Taint additional control plane nodes"
+  kubernetes.core.k8s_taint:
+    name: "{{ inventory_hostname }}"
+    key: "{{ control_plane_taints[0].key }}"
+    value: "{{ control_plane_taints[0].value | default('') }}"
+    effect: "{{ control_plane_taints[0].effect }}"
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  when: is_additional_cp | bool
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  tags:
+    - kubernetes
+    - control-plane
+    - ha
+    - join

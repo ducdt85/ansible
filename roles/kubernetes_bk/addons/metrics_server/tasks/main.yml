@@ -1,0 +1,55 @@
+# ============================================================
+# roles/kubernetes/addons/nginx_ingress/tasks/main.yml — NGINX Ingress wrapper
+# ============================================================
+
+---
+- name: "Kubernetes | Addons | Metrics Server | Download manifest"
+  ansible.builtin.get_url:
+    url: "https://github.com/kubernetes-sigs/metrics-server/releases/download/{{ metrics_server_version }}/components.yaml"
+    dest: /tmp/metrics-server.yaml
+    mode: "0644"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metrics-server
+
+- name: "Kubernetes | Addons | Metrics Server | Patch insecure kubelet TLS"
+  ansible.builtin.replace:
+    path: /tmp/metrics-server.yaml
+    regexp: '(--kubelet-preferred-address-types=)'
+    replace: '\1\n        - --kubelet-insecure-tls'
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metrics-server
+
+- name: "Kubernetes | Addons | Metrics Server | Apply manifest"
+  kubernetes.core.k8s:
+    src: /tmp/metrics-server.yaml
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metrics-server
+
+- name: "Kubernetes | Addons | Metrics Server | Wait for deployment"
+  kubernetes.core.k8s_wait:
+    namespace: kube-system
+    label_selector: "k8s-app=metrics-server"
+    kind: Deployment
+    condition: Available
+    timeout: 300
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metrics-server

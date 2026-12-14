@@ -1,0 +1,12 @@
+---
+- name: Deploy Kubernetes Cluster Addons
+  hosts: localhost
+  become: true
+  gather_facts: false
+
+  vars:
+    metallb_ip_addresses:
+      - "192.168.56.200-192.168.56.220"
+
+  roles:
+    - role: k8s_metallb

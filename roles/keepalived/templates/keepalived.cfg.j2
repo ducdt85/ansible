@@ -1,0 +1,68 @@
+# ============================================================
+# {{ ansible_managed }}
+# Keepalived VRRP Configuration
+# ============================================================
+
+global_defs {
+    router_id {{ keepalived_router_name | default(inventory_hostname) }}
+    script_user {{ keepalived_script_user | default('root') }}
+    enable_script_security
+{% if keepalived_notification_email is defined and keepalived_notification_email | length > 0 %}
+    notification_email {
+{% for email in keepalived_notification_email %}
+        {{ email }}
+{% endfor %}
+    }
+    notification_email_from {{ keepalived_notification_email_from | default('keepalived@' + ansible_facts['fqdn']) }}
+    smtp_server {{ keepalived_smtp_server | default('127.0.0.1') }}
+    smtp_connect_timeout 30
+{% endif %}
+}
+
+{% if keepalived_check_script_enabled | default(true) | bool %}
+vrrp_script {{ keepalived_check_script_name | default('chk_service') }} {
+    script "{{ keepalived_check_script_cmd | default('/usr/bin/killall -0 ' + (keepalived_check_process | default('haproxy'))) }}"
+    interval {{ keepalived_check_interval | default(2) }}
+    timeout {{ keepalived_check_timeout | default(2) }}
+    weight {{ keepalived_check_weight | default(20) }}
+    fall {{ keepalived_check_fall | default(2) }}
+    rise {{ keepalived_check_rise | default(2) }}
+}
+{% endif %}
+
+vrrp_instance {{ keepalived_instance_name | default('VI_1') }} {
+    state {{ keepalived_state | default('BACKUP') }}
+    interface {{ keepalived_interface | default(ansible_facts['default_ipv4']['interface']) }}
+    virtual_router_id {{ keepalived_router_id | default(51) }}
+    priority {{ keepalived_priority | default(100) }}
+    advert_int {{ keepalived_advert_int | default(1) }}
+{% if keepalived_nopreempt | default(false) | bool %}
+    nopreempt
+{% endif %}
+
+{% if keepalived_unicast_peers is defined and keepalived_unicast_peers | length > 0 %}
+    unicast_src_ip {{ keepalived_unicast_src_ip | default(ansible_facts['default_ipv4']['address']) }}
+    unicast_peer {
+{% for peer in keepalived_unicast_peers %}
+        {{ peer }}
+{% endfor %}
+    }
+{% endif %}
+
+    authentication {
+        auth_type PASS
+        auth_pass {{ (keepalived_auth_pass | default('ChangeMe'))[:8] }}
+    }
+
+    virtual_ipaddress {
+{% for vip in keepalived_vips %}
+        {{ vip }}
+{% endfor %}
+    }
+
+{% if keepalived_check_script_enabled | default(true) | bool %}
+    track_script {
+        {{ keepalived_check_script_name | default('chk_service') }}
+    }
+{% endif %}
+}

@@ -1,0 +1,66 @@
+# ============================================================
+# roles/kubernetes/base/tasks/cni/flannel.yml — Deploy Flannel CNI using k8s module
+# ============================================================
+
+---
+- name: "Kubernetes | CNI | Flannel | Download manifest"
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/flannel-io/flannel/{{ flannel_version }}/Documentation/kube-flannel.yml"
+    dest: /tmp/flannel.yaml
+    mode: "0644"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - flannel
+
+- name: "Kubernetes | CNI | Flannel | Patch subnet"
+  ansible.builtin.replace:
+    path: /tmp/flannel.yaml
+    regexp: '10\.244\.0\.0/16'
+    replace: "{{ pod_network_cidr }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - flannel
+
+- name: "Kubernetes | CNI | Flannel | Patch backend"
+  ansible.builtin.replace:
+    path: /tmp/flannel.yaml
+    regexp: 'vxlan'
+    replace: "{{ flannel_backend }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - flannel
+
+- name: "Kubernetes | CNI | Flannel | Apply manifest"
+  kubernetes.core.k8s:
+    src: /tmp/flannel.yaml
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - flannel
+
+- name: "Kubernetes | CNI | Flannel | Wait for Flannel pods to be ready"
+  kubernetes.core.k8s_wait:
+    namespace: kube-system
+    label_selector: "app=flannel"
+    condition: Ready
+    timeout: 300
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - flannel

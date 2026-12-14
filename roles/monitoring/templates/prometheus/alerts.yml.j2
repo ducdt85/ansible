@@ -1,0 +1,130 @@
+# ============================================================
+# roles/monitoring/templates/prometheus/alerts.yml.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+groups:
+  - name: host_alerts
+    rules:
+      - alert: HostDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host {{ $labels.instance }} is down"
+          description: "{{ $labels.instance }} has been down for more than 1 minute."
+
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage on {{ $labels.instance }} is above 80% for 5 minutes."
+
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage on {{ $labels.instance }}"
+          description: "Memory usage on {{ $labels.instance }} is above 85% for 5 minutes."
+
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Low disk space on {{ $labels.instance }}"
+          description: "Disk space on {{ $labels.instance }} is below 10%."
+
+      - alert: HighLoadAverage
+        expr: node_load1 / count without (cpu, mode) (node_cpu_seconds_total{mode="idle"}) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High load average on {{ $labels.instance }}"
+          description: "Load average on {{ $labels.instance }} is above 2 per CPU for 5 minutes."
+
+  - name: nginx_alerts
+    rules:
+      - alert: NginxDown
+        expr: up{job="nginx"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Nginx is down on {{ $labels.instance }}"
+          description: "Nginx exporter on {{ $labels.instance }} has been down for more than 1 minute."
+
+      - alert: NginxHighErrorRate
+        expr: rate(nginx_http_requests_total{status=~"5.."}[5m]) / rate(nginx_http_requests_total[5m]) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on {{ $labels.instance }}"
+          description: "5xx error rate is above 5% on {{ $labels.instance }}."
+
+      - alert: NginxHighLatency
+        expr: histogram_quantile(0.95, rate(nginx_http_request_duration_seconds_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High nginx latency on {{ $labels.instance }}"
+          description: "95th percentile latency is above 1 second on {{ $labels.instance }}."
+
+  - name: php_fpm_alerts
+    rules:
+      - alert: PHPFPMDown
+        expr: up{job="php-fpm"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PHP-FPM is down on {{ $labels.instance }}"
+          description: "PHP-FPM exporter on {{ $labels.instance }} has been down for more than 1 minute."
+
+      - alert: PHPFPMPoolExhausted
+        expr: php_fpm_pool_active_processes / php_fpm_pool_max_children > 0.9
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PHP-FPM pool near exhaustion on {{ $labels.instance }}"
+          description: "PHP-FPM active processes > 90% of max children on {{ $labels.instance }}."
+
+  - name: database_alerts
+    rules:
+      - alert: PostgresDown
+        expr: up{job="postgresql"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL is down on {{ $labels.instance }}"
+          description: "PostgreSQL exporter on {{ $labels.instance }} has been down for more than 1 minute."
+
+      - alert: MySQLDown
+        expr: up{job="mysql"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MySQL is down on {{ $labels.instance }}"
+          description: "MySQL exporter on {{ $labels.instance }} has been down for more than 1 minute."
+
+      - alert: DatabaseHighConnections
+        expr: (postgresql_stat_database_numbackends / postgresql_settings_max_connections) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High database connections on {{ $labels.instance }}"
+          description: "Database connections > 80% of max on {{ $labels.instance }}."

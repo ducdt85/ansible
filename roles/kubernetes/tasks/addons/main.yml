@@ -1,0 +1,30 @@
+---
+- name: Deploy Metrics Server
+  ansible.builtin.include_tasks: metrics_server.yml
+  when: k8s_addons.metrics_server | default(false) | bool
+  tags: [addons, metrics_server]
+
+- name: Deploy MetalLB Load Balancer
+  ansible.builtin.include_tasks: metallb.yml
+  when: k8s_addons.metallb | default(false) | bool
+  tags: [addons, metallb]
+
+- name: Deploy NGINX Ingress Controller
+  ansible.builtin.include_tasks: nginx_ingress.yml
+  when: k8s_addons.ingress_nginx | default(false) | bool
+  tags: [addons, nginx_ingress]
+
+- name: Deploy Cert-Manager
+  ansible.builtin.include_tasks: cert_manager.yml
+  when: k8s_addons.cert_manager | default(false) | bool
+  tags: [addons, cert_manager]
+
+- name: Deploy Longhorn Distributed Storage
+  ansible.builtin.include_tasks: longhorn.yml
+  when: k8s_addons.longhorn | default(false) | bool
+  tags: [addons, longhorn]
+
+- name: Deploy etcd automated S3 backup CronJob
+  ansible.builtin.include_tasks: etcd_backup.yml
+  when: k8s_addons.etcd_backup | default(false) | bool
+  tags: [addons, etcd_backup]  

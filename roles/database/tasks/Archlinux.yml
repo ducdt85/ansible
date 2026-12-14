@@ -1,0 +1,49 @@
+# ============================================================
+# roles/database/tasks/Archlinux.yml — Arch Linux / Manjaro package installation
+# ============================================================
+
+---
+- name: "Database | Archlinux | Update pacman cache"
+  community.general.pacman:
+    update_cache: true
+  tags:
+    - database
+    - packages
+
+- name: "Database | Archlinux | Install PostgreSQL packages"
+  community.general.pacman:
+    name: "{{ postgresql_packages.Archlinux }}"
+    state: present
+  when: db_engine == "postgresql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | Archlinux | Initialize PostgreSQL database"
+  ansible.builtin.command:
+    cmd: "initdb --locale=en_US.UTF-8 -D /var/lib/postgres/data"
+    creates: "/var/lib/postgres/data/PG_VERSION"
+    become: true
+    become_user: postgres
+  when: db_engine == "postgresql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | Archlinux | Install MySQL packages"
+  community.general.pacman:
+    name: "{{ mysql_packages.Archlinux }}"
+    state: present
+  when: db_engine == "mysql"
+  tags:
+    - database
+    - packages
+
+- name: "Database | Archlinux | Initialize MySQL database"
+  ansible.builtin.command:
+    cmd: "mysql_install_db --user=mysql --basedir=/usr --datadir=/var/lib/mysql"
+    creates: "/var/lib/mysql/mysql/user.frm"
+  when: db_engine == "mysql"
+  tags:
+    - database
+    - packages

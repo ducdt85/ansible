@@ -1,0 +1,28 @@
+# ============================================================
+# roles/common/tasks/fail2ban.yml — intrusion prevention
+# ============================================================
+
+---
+- name: "Common | Fail2ban | Install fail2ban"
+  ansible.builtin.package:
+    name: fail2ban
+    state: present
+  tags:
+    - fail2ban
+
+- name: "Common | Fail2ban | Configure jail.local"
+  ansible.builtin.template:
+    src: fail2ban/jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    mode: "0644"
+  notify: Restart fail2ban
+  tags:
+    - fail2ban
+
+- name: "Common | Fail2ban | Enable and start service"
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: started
+  tags:
+    - fail2ban

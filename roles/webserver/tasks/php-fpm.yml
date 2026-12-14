@@ -1,0 +1,60 @@
+# ============================================================
+# roles/webserver/tasks/php-fpm.yml — PHP-FPM configuration
+# Cross-platform compatible
+# ============================================================
+
+---
+- name: "Webserver | PHP-FPM | Create PHP-FPM pool directory"
+  ansible.builtin.file:
+    path: "{{ php_fpm_pool_d_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  tags:
+    - php
+
+- name: "Webserver | PHP-FPM | Deploy main php-fpm.conf"
+  ansible.builtin.template:
+    src: php-fpm/php-fpm.conf.j2
+    dest: "{{ php_fpm_conf_path }}"
+    mode: "0644"
+    validate: "php-fpm -t -c %s"
+  notify: Restart php-fpm
+  tags:
+    - php
+
+- name: "Webserver | PHP-FPM | Deploy www pool configuration"
+  ansible.builtin.template:
+    src: php-fpm/www.conf.j2
+    dest: "{{ php_fpm_pool_d_path }}/www.conf"
+    mode: "0644"
+  notify: Restart php-fpm
+  tags:
+    - php
+
+- name: "Webserver | PHP-FPM | Deploy php.ini (production)"
+  ansible.builtin.template:
+    src: php-fpm/php.ini.j2
+    dest: "{{ php_ini_path }}"
+    mode: "0644"
+  notify: Restart php-fpm
+  tags:
+    - php
+
+- name: "Webserver | PHP-FPM | Deploy opcache.ini"
+  ansible.builtin.template:
+    src: php-fpm/opcache.ini.j2
+    dest: "{{ opcache_ini_path }}"
+    mode: "0644"
+  notify: Restart php-fpm
+  tags:
+    - php
+
+- name: "Webserver | PHP-FPM | Ensure PHP-FPM service is running"
+  ansible.builtin.systemd:
+    name: "{{ php_fpm_service }}"
+    enabled: true
+    state: started
+  tags:
+    - php

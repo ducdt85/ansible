@@ -1,0 +1,98 @@
+# ============================================================
+# roles/kubernetes/addons/metallb/tasks/main.yml — MetalLB wrapper
+# ============================================================
+
+
+---
+- name: "Kubernetes | Addons | MetalLB | Ensure Helm is installed"
+  ansible.builtin.command: "helm version"
+  register: helm_check
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metallb
+
+- name: "Kubernetes | Addons | MetalLB | Install Helm if missing"
+  ansible.builtin.shell: "curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash"
+  when: helm_check.rc != 0
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metallb
+
+- name: "Kubernetes | Addons | MetalLB | Add Helm repo"
+  kubernetes.core.helm_repository:
+    name: metallb
+    repo_url: https://metallb.github.io/metallb
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metallb
+
+- name: "Kubernetes | Addons | MetalLB | Install with Helm"
+  kubernetes.core.helm:
+    name: metallb
+    chart_ref: metallb/metallb
+    chart_version: "{{ metallb_version }}"
+    release_namespace: "{{ metallb_namespace }}"
+    create_namespace: true
+    kubeconfig: /etc/kubernetes/admin.conf
+    wait: true
+    wait_timeout: 300
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - addons
+    - metallb
+
+- name: "Kubernetes | Addons | MetalLB | Configure IPAddressPool"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: metallb.io/v1beta1
+      kind: IPAddressPool
+      metadata:
+        name: default-pool
+        namespace: "{{ metallb_namespace }}"
+      spec:
+        addresses:
+          - "{{ metallb_address_pool }}"
+        autoAssign: true
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: metallb_address_pool
+  tags:
+    - kubernetes
+    - addons
+    - metallb
+
+- name: "Kubernetes | Addons | MetalLB | Configure L2Advertisement"
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: metallb.io/v1beta1
+      kind: L2Advertisement
+      metadata:
+        name: default
+        namespace: "{{ metallb_namespace }}"
+      spec:
+        ipAddressPools:
+          - default-pool
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: metallb_l2_advertisement | bool and metallb_address_pool
+  tags:
+    - kubernetes
+    - addons
+    - metallb

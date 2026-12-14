@@ -1,0 +1,72 @@
+
+---
+# ============================================================
+# roles/kubernetes/base/tasks/common/firewall.yml
+# Configure Kubernetes firewall rules
+# ============================================================
+
+- name: "Kubernetes | Firewall | Detect firewall backend"
+  ansible.builtin.set_fact:
+    firewall_backend: >-
+      {{
+        'firewalld' if ansible_facts['os_family'] == 'RedHat'
+        else 'ufw' if ansible_facts['os_family'] == 'Debian'
+        else 'unsupported'
+      }}
+  tags:
+    - kubernetes
+    - firewall
+
+- name: "Kubernetes | Firewall | Validate backend"
+  ansible.builtin.assert:
+    that:
+      - firewall_backend in ['firewalld', 'ufw']
+    fail_msg: >-
+      Unsupported firewall backend for OS family
+      {{ ansible_facts['os_family'] }}.
+      Supported: RedHat (firewalld), Debian (ufw).
+  tags:
+    - kubernetes
+    - firewall
+
+- name: "Kubernetes | Firewall | Build required port list"
+  ansible.builtin.set_fact:
+    firewall_required_ports: >-
+      {{
+        kubernetes_firewall_ports
+        +
+        (
+          {
+            'calico': ['179/tcp', '4789/udp', '5473/tcp'],
+            'flannel': ['8285/udp', '8472/udp'],
+            'cilium': ['4240/tcp', '8472/udp', '179/tcp']
+          }.get(cni | default(''), [])
+        )
+      }}
+  tags:
+    - kubernetes
+    - firewall
+
+- name: "Kubernetes | Firewall | Open ports with firewalld"
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    state: enabled
+    immediate: true
+  loop: "{{ firewall_required_ports | unique | list }}"
+  when: firewall_backend == 'firewalld'
+  notify: Restart firewalld
+  tags:
+    - kubernetes
+    - firewall
+
+- name: "Kubernetes | Firewall | Open ports with UFW"
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.split('/')[0] }}"
+    proto: "{{ item.split('/')[1] }}"
+  loop: "{{ firewall_required_ports | unique | list }}"
+  when: firewall_backend == 'ufw'
+  tags:
+    - kubernetes
+    - firewall

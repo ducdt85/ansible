@@ -1,0 +1,69 @@
+---
+- name: Install containerd package
+  ansible.builtin.package:
+    name: containerd.io
+    state: present
+    update_cache: "{{ true if ansible_facts['os_family'] == 'Debian' else omit }}"
+
+- name: Ensure /etc/containerd directory exists
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    mode: "0755"
+
+- name: Remove any drop-in configs in /etc/containerd/conf.d
+  ansible.builtin.file:
+    path: /etc/containerd/conf.d
+    state: absent
+
+- name: Generate full default containerd configuration
+  ansible.builtin.command:
+    cmd: containerd config default
+  register: containerd_default_config
+  changed_when: false
+
+- name: Write containerd config.toml with CRI enabled and SystemdCgroup set
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    content: >-
+      {{
+        containerd_default_config.stdout
+        | regex_replace('disabled_plugins\s*=\s*\[[^\]]*\]', 'disabled_plugins = []')
+
+        | regex_replace('SystemdCgroup\s*=\s*false', 'SystemdCgroup = ' + (k8s_systemd_cgroup | lower))
+      }}
+    mode: "0644"
+  register: containerd_cfg
+
+- name: Check if containerd gRPC CRI plugin is loaded
+  ansible.builtin.command:
+    cmd: ctr --address /run/containerd/containerd.sock plugins ls
+  register: containerd_plugins
+  failed_when: false
+  changed_when: false
+
+- name: Restart containerd if config changed or gRPC CRI service is not loaded
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: restarted
+    enabled: true
+    daemon_reload: true
+  when: >
+    containerd_cfg.changed or
+    (containerd_plugins.stdout is not search('io\.containerd\.grpc\.v1\s+cri\s+'))
+
+- name: Ensure containerd service is started and enabled
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: started
+    enabled: true
+
+- name: Wait until gRPC CRI service is registered in containerd
+  ansible.builtin.command:
+    cmd: ctr --address /run/containerd/containerd.sock plugins ls
+  register: containerd_cri_ready
+  until: containerd_cri_ready.stdout is search('io\.containerd\.grpc\.v1\s+cri\s+')
+  retries: 10
+  delay: 2
+  changed_when: false
+

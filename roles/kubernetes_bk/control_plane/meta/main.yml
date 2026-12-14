@@ -1,0 +1,22 @@
+# ============================================================
+# roles/kubernetes/control_plane/meta/main.yml — Control plane wrapper
+# ============================================================
+
+---
+galaxy_info:
+  author: DevOps Team
+  description: Bootstrap Kubernetes control plane nodes
+  company: ""
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: ["20.04", "22.04", "24.04"]
+    - name: Debian
+      versions: ["11", "12"]
+    - name: EL
+      versions: ["8", "9"]
+  galaxy_tags:
+    - kubernetes
+    - kubeadm
+    - control-plane

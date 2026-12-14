@@ -1,0 +1,42 @@
+---
+- name: Install required OS packages on RedHat family
+  ansible.builtin.dnf:
+    name:
+      - curl
+      - socat
+      - conntrack-tools
+      - ipset
+      - ipvsadm
+      - yum-utils
+      - device-mapper-persistent-data
+      - lvm2
+    state: present
+
+- name: Set SELinux to permissive mode
+  ansible.posix.selinux:
+    policy: targeted
+    state: permissive
+
+- name: Add Docker CE repository for containerd
+  ansible.builtin.yum_repository:
+    name: docker-ce-stable
+    description: Docker CE Stable - $basearch
+    baseurl: https://docker.com
+    gpgcheck: true
+    gpgkey: https://docker.com
+    enabled: true
+
+- name: Add Kubernetes official repository (v{{ k8s_version }})
+  ansible.builtin.yum_repository:
+    name: kubernetes
+    description: Kubernetes v{{ k8s_version }}
+    baseurl: "https://k8s.io{{ k8s_version }}/rpm/"
+    gpgcheck: true
+    gpgkey: "https://k8s.io{{ k8s_version }}/rpm/repodata/repomd.xml.key"
+    exclude:
+      - kubelet
+      - kubeadm
+      - kubectl
+      - cri-tools
+      - kubernetes-cni
+    enabled: true

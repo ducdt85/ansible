@@ -1,0 +1,27 @@
+# ============================================================
+# roles/common/tasks/Archlinux.yml — Arch Linux / Manjaro specific tasks
+# ============================================================
+
+---
+- name: "Common | Archlinux | Update pacman cache"
+  community.general.pacman:
+    update_cache: true
+  tags:
+    - common
+    - packages
+
+- name: "Common | Archlinux | Install common packages"
+  community.general.pacman:
+    name: "{{ common_packages.Archlinux }}"
+    state: present
+  tags:
+    - common
+    - packages
+
+- name: "Common | Archlinux | Install python for Ansible"
+  community.general.pacman:
+    name: python
+    state: present
+  tags:
+    - common
+    - packages

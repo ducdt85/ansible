@@ -1,0 +1,54 @@
+# ============================================================
+# group_vars/production.yml — Production-specific overrides
+# ============================================================
+
+environment: production
+
+# Application versions
+app_version: "v2.4.1"
+nginx_version: "latest"
+php_version: "8.3"
+
+# Resource limits (production grade)
+php_memory_limit: "512M"
+php_max_execution_time: 300
+nginx_worker_processes: "auto"
+nginx_worker_connections: 4096
+
+# Database (production)
+postgresql_max_connections: 200
+postgresql_shared_buffers: "256MB"
+postgresql_effective_cache_size: "1GB"
+postgresql_work_mem: "4MB"
+postgresql_maintenance_work_mem: "64MB"
+mysql_max_connections: 200
+mysql_innodb_buffer_pool_size: "256M"
+mysql_innodb_log_file_size: "64M"
+
+# SSL / TLS
+ssl_provider: "letsencrypt"
+ssl_protocols: "TLSv1.2 TLSv1.3"
+ssl_ciphers: "HIGH:!aNULL:!MD5"
+
+# Monitoring
+prometheus_scrape_interval: "15s"
+prometheus_retention_days: 30
+
+# Backup
+backup_schedule: "0 2 * * *"
+backup_retention_days: 30
+backup_encrypt: true
+
+# Container runtime
+container_runtime: "containerd"  # "containerd", "docker", or "cri-o"
+
+# Firewall
+firewall_default_incoming: "deny"
+firewall_default_outgoing: "allow"
+
+# Rate limiting
+nginx_rate_limit: "10r/s"
+nginx_rate_limit_burst: 20
+
+# Load balancer
+haproxy_mode: production

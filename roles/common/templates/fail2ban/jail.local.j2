@@ -1,0 +1,51 @@
+# ============================================================
+# roles/common/templates/fail2ban/jail.local.j2
+# Managed by Ansible — DO NOT EDIT MANUALLY
+# ============================================================
+
+[DEFAULT]
+# Ban hosts for 1 hour after 5 failed attempts in 10 minutes
+bantime = 3600
+findtime = 600
+maxretry = 5
+
+# Ban action: use iptables
+banaction = iptables-multiport
+backend = systemd
+
+# Email notifications (optional)
+# destemail = admin@example.com
+# sendername = Fail2Ban-{{ inventory_hostname }}
+# mta = sendmail
+
+# Ignore local IPs
+ignoreip = 127.0.0.1/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+
+[sshd]
+enabled = true
+port = ssh
+filter = sshd
+logpath = /var/log/auth.log
+maxretry = 3
+bantime = 3600
+
+[nginx-http-auth]
+enabled = true
+port = http,https
+filter = nginx-http-auth
+logpath = /var/log/nginx/error.log
+maxretry = 3
+
+[nginx-botsearch]
+enabled = true
+port = http,https
+filter = nginx-botsearch
+logpath = /var/log/nginx/access.log
+maxretry = 2
+
+[nginx-noscript]
+enabled = true
+port = http,https
+filter = nginx-noscript
+logpath = /var/log/nginx/access.log
+maxretry = 2

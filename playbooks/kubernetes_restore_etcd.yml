@@ -1,0 +1,156 @@
+---
+- name: Restore Kubernetes etcd Cluster from Snapshot
+  hosts: k8s_masters
+  become: true
+  gather_facts: true
+
+  vars:
+    # Đường dẫn file snapshot .db nằm trên máy điều khiển Ansible (Control Node)
+    local_snapshot_path: "./backups/etcd/etcd-snapshot.db"
+    remote_snapshot_path: "/tmp/etcd-restore-snapshot.db"
+    etcd_data_dir: "/var/lib/etcd"
+    etcd_backup_old_dir: "/var/lib/etcd-corrupted-{{ ansible_date_time.iso8601_basic_short }}"
+
+  vars_prompt:
+    - name: confirm_restore
+      prompt: "CANH BAO: Du lieu etcd hien tai se bi ghi de hoan toan bang ban snapshot. Nhap 'yes' de tiep tuc"
+      private: false
+
+  tasks:
+    - name: Abort playbook if confirmation is not 'yes'
+      ansible.builtin.fail:
+        msg: "Da huy thao tac khoi phuc etcd."
+      when: confirm_restore | lower != 'yes'
+
+    - name: Verify snapshot file exists on Ansible control node
+      ansible.builtin.stat:
+        path: "{{ local_snapshot_path }}"
+      register: local_snap_stat
+      delegate_to: localhost
+      become: false
+      run_once: true
+      failed_when: not local_snap_stat.stat.exists
+
+    - name: Copy snapshot file to all control plane nodes
+      ansible.builtin.copy:
+        src: "{{ local_snapshot_path }}"
+        dest: "{{ remote_snapshot_path }}"
+        mode: "0600"
+
+    - name: Ensure temporary manifest directory exists
+      ansible.builtin.file:
+        path: /etc/kubernetes/manifests-disabled
+        state: directory
+        mode: "0700"
+
+    - name: Stop static control plane pods by moving manifests out of /etc/kubernetes/manifests
+      ansible.builtin.command:
+        cmd: "mv /etc/kubernetes/manifests/{{ item }}.yaml /etc/kubernetes/manifests-disabled/"
+      loop:
+        - kube-apiserver
+        - kube-controller-manager
+        - kube-scheduler
+        - etcd
+      failed_when: false
+      changed_when: true
+
+    - name: Wait for etcd and kube-apiserver containers to stop completely
+      ansible.builtin.pause:
+        seconds: 15
+
+    - name: Move existing etcd data directory to backup path
+      ansible.builtin.command:
+        cmd: "mv {{ etcd_data_dir }} {{ etcd_backup_old_dir }}"
+      args:
+        removes: "{{ etcd_data_dir }}"
+      changed_when: true
+
+    - name: Build initial-cluster string for HA etcd restore
+      ansible.builtin.set_fact:
+        etcd_initial_cluster: >-
+          {%- set peers = [] -%}
+          {%- for host in groups['k8s_masters'] -%}
+            {%- set _ = peers.append(host ~ '=https://' ~ hostvars[host]['ansible_default_ipv4']['address'] ~ ':2380') -%}
+          {%- endfor -%}
+          {{ peers | join(',') }}
+
+    - name: Check if etcdutl binary is installed on host
+      ansible.builtin.command:
+        cmd: which etcdutl
+      register: etcdutl_check
+      failed_when: false
+      changed_when: false
+
+    - name: Restore etcd snapshot using host etcdutl (if available)
+      ansible.builtin.command:
+        cmd: >-
+          etcdutl snapshot restore {{ remote_snapshot_path }}
+          --name {{ inventory_hostname }}
+          --initial-cluster {{ etcd_initial_cluster }}
+          --initial-cluster-token etcd-cluster-restored
+          --initial-advertise-peer-urls https://{{ ansible_default_ipv4.address }}:2380
+          --data-dir {{ etcd_data_dir }}
+      when: etcdutl_check.rc == 0
+      changed_when: true
+
+    - name: Restore etcd snapshot via temporary container (if etcdutl not on host)
+      ansible.builtin.command:
+        cmd: >-
+          ctr --namespace k8s.io run --rm
+          --mount type=bind,src=/tmp,dst=/tmp,options=rbind:rw
+          --mount type=bind,src=/var/lib,dst=/var/lib,options=rbind:rw
+          registry.k8s.io/etcd:3.5.16-0 etcd-restore
+          etcdutl snapshot restore {{ remote_snapshot_path }}
+          --name {{ inventory_hostname }}
+          --initial-cluster {{ etcd_initial_cluster }}
+          --initial-cluster-token etcd-cluster-restored
+          --initial-advertise-peer-urls https://{{ ansible_default_ipv4.address }}:2380
+          --data-dir {{ etcd_data_dir }}
+      when: etcdutl_check.rc != 0
+      changed_when: true
+
+    - name: Set proper ownership and permissions on restored etcd data directory
+      ansible.builtin.file:
+        path: "{{ etcd_data_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+        recurse: true
+
+    - name: Restore static pod manifests back to /etc/kubernetes/manifests
+      ansible.builtin.command:
+        cmd: "mv /etc/kubernetes/manifests-disabled/{{ item }}.yaml /etc/kubernetes/manifests/"
+      loop:
+        - etcd
+        - kube-apiserver
+        - kube-controller-manager
+        - kube-scheduler
+      failed_when: false
+      changed_when: true
+
+    - name: Restart kubelet service to pick up restored static pods
+      ansible.builtin.systemd_service:
+        name: kubelet
+        state: restarted
+        daemon_reload: true
+
+    - name: Remove temporary snapshot file from control plane nodes
+      ansible.builtin.file:
+        path: "{{ remote_snapshot_path }}"
+        state: absent
+
+    - name: Wait for Kubernetes API server to respond on primary control plane
+      ansible.builtin.command:
+        cmd: kubectl get nodes
+      register: k8s_api_check
+      until: k8s_api_check.rc == 0
+      retries: 20
+      delay: 6
+      when: inventory_hostname == groups['k8s_masters'][0]
+      changed_when: false
+
+    - name: Display restored cluster nodes status
+      ansible.builtin.debug:
+        msg: "{{ k8s_api_check.stdout_lines }}"
+      when: inventory_hostname == groups['k8s_masters'][0]

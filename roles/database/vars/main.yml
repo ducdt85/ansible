@@ -1,0 +1,82 @@
+# ============================================================
+# roles/database/vars/main.yml — Internal computed variables
+# ============================================================
+
+# --- OS Detection (inherited from common role) -----------------
+# distribution_family, pkg_mgr, etc. from common/vars/main.yml
+
+# --- Package Names by Distribution ------------------------------
+postgresql_packages:
+  Debian:
+    - "postgresql-{{ postgresql_version }}"
+    - "postgresql-client-{{ postgresql_version }}"
+    - "postgresql-contrib-{{ postgresql_version }}"
+    - "python3-psycopg2"
+  RedHat:
+    - "postgresql{{ postgresql_version | regex_replace('\\.', '') }}-server"
+    - "postgresql{{ postgresql_version | regex_replace('\\.', '') }}"
+    - "postgresql{{ postgresql_version | regex_replace('\\.', '') }}-contrib"
+    - "python3-psycopg2"
+  Suse:
+    - "postgresql{{ postgresql_version }}-server"
+    - "postgresql{{ postgresql_version }}"
+    - "postgresql{{ postgresql_version }}-contrib"
+    - "python3-psycopg2"
+  Archlinux:
+    - "postgresql"
+    - "python-psycopg2"
+
+mysql_packages:
+  Debian:
+    - "mysql-server-{{ mysql_version }}"
+    - "mysql-client-{{ mysql_version }}"
+    - "python3-pymysql"
+  RedHat:
+    - "mysql-community-server"
+    - "mysql-community-client"
+    - "python3-pymysql"
+  Suse:
+    - "mysql-community-server"
+    - "mysql-community-client"
+    - "python3-pymysql"
+  Archlinux:
+    - "mysql"
+    - "python-pymysql"
+
+# --- Service Names by Distribution ------------------------------
+service_names:
+  postgresql:
+    Debian: "postgresql"
+    RedHat: "postgresql-{{ postgresql_version }}"
+    Suse: "postgresql"
+    Archlinux: "postgresql"
+  mysql:
+    Debian: "mysql"
+    RedHat: "mysqld"
+    Suse: "mysql"
+    Archlinux: "mysqld"
+
+# --- Configuration Paths by Distribution ------------------------
+config_paths:
+  postgresql_conf:
+    Debian: "/etc/postgresql/{{ postgresql_version }}/main/postgresql.conf"
+    RedHat: "/var/lib/pgsql/{{ postgresql_version }}/data/postgresql.conf"
+    Suse: "/var/lib/pgsql/data/postgresql.conf"
+    Archlinux: "/var/lib/postgres/data/postgresql.conf"
+  postgresql_hba:
+    Debian: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+    RedHat: "/var/lib/pgsql/{{ postgresql_version }}/data/pg_hba.conf"
+    Suse: "/var/lib/pgsql/data/pg_hba.conf"
+    Archlinux: "/var/lib/postgres/data/pg_hba.conf"
+  mysql_conf:
+    Debian: "/etc/mysql/mysql.conf.d/mysqld.cnf"
+    RedHat: "/etc/my.cnf.d/mysql-server.cnf"
+    Suse: "/etc/my.cnf.d/server.cnf"
+    Archlinux: "/etc/mysql/my.cnf"
+
+# --- Resolved values for templates ------------------------------
+postgresql_service: "{{ service_names.postgresql[distribution_family] }}"
+mysql_service: "{{ service_names.mysql[distribution_family] }}"
+postgresql_conf_path: "{{ config_paths.postgresql_conf[distribution_family] }}"
+postgresql_hba_path: "{{ config_paths.postgresql_hba[distribution_family] }}"
+mysql_conf_path: "{{ config_paths.mysql_conf[distribution_family] }}"

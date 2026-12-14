@@ -1,0 +1,65 @@
+# ============================================================
+# roles/webserver/tasks/Debian.yml — Debian/Ubuntu package installation
+# ============================================================
+
+---
+- name: "Webserver | Debian | Add Nginx official repository"
+  ansible.builtin.apt_repository:
+    repo: "deb http://nginx.org/packages/{{ ansible_distribution | lower }} {{ ansible_distribution_release }} nginx"
+    state: present
+    filename: nginx
+    validate_certs: true
+  when: nginx_use_official_repo | default(true)
+  tags:
+    - packages
+
+- name: "Webserver | Debian | Add PHP repository (Ondřej Surý) for Ubuntu"
+  ansible.builtin.apt_repository:
+    repo: "ppa:ondrej/php"
+    state: present
+  when: ansible_distribution == "Ubuntu"
+  tags:
+    - packages
+
+- name: "Webserver | Debian | Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  tags:
+    - packages
+
+- name: "Webserver | Debian | Install Nginx"
+  ansible.builtin.apt:
+    name: "{{ nginx_packages.Debian }}"
+    state: present
+  tags:
+    - packages
+    - nginx
+
+- name: "Webserver | Debian | Install PHP and extensions"
+  ansible.builtin.apt:
+    name: "{{ php_packages.Debian }}"
+    state: present
+  tags:
+    - packages
+    - php
+
+- name: "Webserver | Debian | Install Certbot"
+  ansible.builtin.apt:
+    name: "{{ certbot_packages.Debian }}"
+    state: present
+  when: ssl_provider == "letsencrypt"
+  tags:
+    - packages
+    - ssl
+
+- name: "Webserver | Debian | Install Composer globally"
+  ansible.builtin.get_url:
+    url: https://getcomposer.org/composer-stable.phar
+    dest: /usr/local/bin/composer
+    mode: "0755"
+    checksum: "sha384:{{ composer_checksum | default('') }}"
+  when: composer_checksum is defined
+  tags:
+    - packages
+    - deploy

@@ -1,0 +1,306 @@
+
+---
+# ============================================================
+# roles/kubernetes/base/tasks/repositories/Debian.yml
+#
+# Debian / Ubuntu APT repository configuration
+#
+# Repositories:
+#   - Kubernetes: pkgs.k8s.io
+#   - Containerd: Docker official APT repository
+#
+# Design:
+#   - Idempotent repository and key management
+#   - GPG dearmor for ASCII-armored signing keys
+#   - APT signed-by repository configuration
+#   - No insecure repository options
+#   - No shell-based repository creation
+# ============================================================
+
+# ------------------------------------------------------------
+# 1. Validate configuration
+# ------------------------------------------------------------
+
+- name: "Repositories | Debian | Validate repository configuration"
+  ansible.builtin.assert:
+    that:
+      - kubernetes_repo_version is defined
+      - kubernetes_repo_version | string | length > 0
+    fail_msg: "kubernetes_repo_version must be defined, e.g. v1.30."
+  when: kubernetes_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+
+# ------------------------------------------------------------
+# 2. Create APT keyring directory
+# ------------------------------------------------------------
+
+- name: "Repositories | Debian | Create APT keyring directory"
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: >
+    (kubernetes_repository_enabled | default(true) | bool)
+    or
+    (containerd_repository_enabled | default(true) | bool)
+  tags:
+    - kubernetes
+    - repositories
+
+# ============================================================
+# 3. Kubernetes repository
+# ============================================================
+
+- name: "Repositories | Debian | Download Kubernetes signing key"
+  ansible.builtin.get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/{{ kubernetes_repo_version }}/deb/Release.key"
+    dest: /etc/apt/keyrings/kubernetes-release.key
+    owner: root
+    group: root
+    mode: "0644"
+  register: kubernetes_key_download
+  when: kubernetes_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - kubernetes-repository
+
+- name: "Repositories | Debian | Check Kubernetes keyring"
+  ansible.builtin.stat:
+    path: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  register: kubernetes_keyring_stat
+  when: kubernetes_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - kubernetes-repository
+
+- name: "Repositories | Debian | Convert Kubernetes signing key"
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --batch
+      - --yes
+      - --dearmor
+      - --output
+      - /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+      - /etc/apt/keyrings/kubernetes-release.key
+  when:
+    - kubernetes_repository_enabled | default(true) | bool
+    - kubernetes_key_download.changed or not kubernetes_keyring_stat.stat.exists
+  changed_when: true
+  tags:
+    - kubernetes
+    - repositories
+    - kubernetes-repository
+
+- name: "Repositories | Debian | Set Kubernetes keyring permissions"
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+    owner: root
+    group: root
+    mode: "0644"
+  when: kubernetes_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - kubernetes-repository
+
+- name: "Repositories | Debian | Configure Kubernetes APT repository"
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/kubernetes.list
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/{{ kubernetes_repo_version }}/deb/ /
+  register: kubernetes_repository
+  when: kubernetes_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - kubernetes-repository
+
+# ============================================================
+# 4. Containerd repository (Docker)
+# ============================================================
+
+- name: "Repositories | Debian | Download Docker signing key"
+  ansible.builtin.get_url:
+    url: "https://download.docker.com/linux/{{ ansible_facts.distribution | lower }}/gpg"
+    dest: /etc/apt/keyrings/docker-release.key
+    owner: root
+    group: root
+    mode: "0644"
+  register: containerd_key_download
+  when: containerd_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - containerd
+    - containerd-repository
+
+- name: "Repositories | Debian | Check Docker keyring"
+  ansible.builtin.stat:
+    path: /etc/apt/keyrings/docker-apt-keyring.gpg
+  register: containerd_keyring_stat
+  when: containerd_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - containerd
+    - containerd-repository
+
+- name: "Repositories | Debian | Convert Docker signing key"
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --batch
+      - --yes
+      - --dearmor
+      - --output
+      - /etc/apt/keyrings/docker-apt-keyring.gpg
+      - /etc/apt/keyrings/docker-release.key
+  when:
+    - containerd_repository_enabled | default(true) | bool
+    - containerd_key_download.changed or not containerd_keyring_stat.stat.exists
+  changed_when: true
+  tags:
+    - kubernetes
+    - repositories
+    - containerd
+    - containerd-repository
+
+- name: "Repositories | Debian | Set Docker keyring permissions"
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/docker-apt-keyring.gpg
+    owner: root
+    group: root
+    mode: "0644"
+  when: containerd_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - containerd
+    - containerd-repository
+
+- name: "Repositories | Debian | Configure Docker APT repository"
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/docker.list
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      deb [signed-by=/etc/apt/keyrings/docker-apt-keyring.gpg] https://download.docker.com/linux/{{ ansible_facts.distribution | lower }} {{ ansible_facts.distribution_release }} stable
+  register: containerd_repository
+  when: containerd_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - containerd
+    - containerd-repository
+
+# ============================================================
+# 5. Update APT cache after repository configuration
+# ============================================================
+
+- name: "Repositories | Debian | Update APT cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 0
+  when: >
+    (kubernetes_repository.changed | default(false))
+    or
+    (containerd_repository.changed | default(false))
+    or
+    (kubernetes_key_download.changed | default(false))
+    or
+    (containerd_key_download.changed | default(false))
+  tags:
+    - kubernetes
+    - repositories
+    - containerd
+
+# ============================================================
+# 6. Verify signing keys
+# ============================================================
+
+- name: "Repositories | Debian | Verify Kubernetes signing key"
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --show-keys
+      - /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  changed_when: false
+  when: kubernetes_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - kubernetes-repository
+
+- name: "Repositories | Debian | Verify Docker signing key"
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --show-keys
+      - /etc/apt/keyrings/docker-apt-keyring.gpg
+  changed_when: false
+  when: containerd_repository_enabled | default(true) | bool
+  tags:
+    - kubernetes
+    - repositories
+    - containerd-repository
+
+
+# ============================================================
+# Kubernetes | Debian | Install Kubernetes packages
+# ============================================================
+
+- name: "Kubernetes | Debian | Install Kubernetes packages"
+  ansible.builtin.apt:
+    name: "{{ kubernetes_packages.Debian }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  tags:
+    - kubernetes
+    - packages
+
+# ============================================================
+# Kubernetes | Debian | Install containerd
+# ============================================================
+
+- name: "Kubernetes | Debian | Install containerd"
+  ansible.builtin.apt:
+    name: "{{ containerd_packages.Debian }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  become: true
+  tags:
+    - kubernetes
+    - packages
+    - containerd
+
+# ============================================================
+# Kubernetes | Debian | Hold Kubernetes packages
+# ============================================================
+
+- name: "Kubernetes | Debian | Hold Kubernetes packages"
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - kubeadm
+    - kubelet
+    - kubectl
+  when: kubernetes_hold_packages | bool
+  become: true
+  tags:
+    - kubernetes
+    - packages  

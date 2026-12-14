@@ -1,0 +1,78 @@
+# ============================================================
+# roles/kubernetes/base/tasks/cni/cilium.yml — Deploy Cilium CNI using Helm
+# ============================================================
+
+---
+- name: "Kubernetes | CNI | Cilium | Ensure Helm is installed"
+  ansible.builtin.command: "helm version"
+  register: helm_check
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - cilium
+
+- name: "Kubernetes | CNI | Cilium | Install Helm if missing"
+  ansible.builtin.shell: "curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash"
+  when: helm_check.rc != 0
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - cilium
+
+- name: "Kubernetes | CNI | Cilium | Add Helm repo"
+  kubernetes.core.helm_repository:
+    name: cilium
+    repo_url: https://helm.cilium.io
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - cilium
+
+- name: "Kubernetes | CNI | Cilium | Install with Helm"
+  kubernetes.core.helm:
+    name: cilium
+    chart_ref: cilium/cilium
+    chart_version: "{{ cilium_version }}"
+    release_namespace: kube-system
+    create_namespace: true
+    values:
+      cluster:
+        name: "{{ cilium_cluster_name }}"
+        id: 1
+      encryption:
+        enabled: "{{ cilium_encryption }}"
+      hubble:
+        enabled: "{{ cilium_hubble_enabled }}"
+        ui:
+          enabled: "{{ cilium_hubble_ui_enabled }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+    wait: true
+    wait_timeout: 600
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - cilium
+
+- name: "Kubernetes | CNI | Cilium | Wait for Cilium pods to be ready"
+  kubernetes.core.k8s_wait:
+    namespace: kube-system
+    label_selector: "k8s-app=cilium"
+    condition: Ready
+    timeout: 300
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - cni
+    - cilium

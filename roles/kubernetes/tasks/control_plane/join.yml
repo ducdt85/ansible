@@ -1,0 +1,24 @@
+---
+- name: Check if secondary control plane node has already joined
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: k8s_cp_kubelet_conf
+
+- name: Validate HA facts exist before joining control plane
+  ansible.builtin.assert:
+    that:
+      - hostvars[groups['k8s_masters'][0]]['k8s_worker_join_command'] is defined
+      - hostvars[groups['k8s_masters'][0]]['k8s_control_plane_cert_key'] | length > 0
+    fail_msg: "Thiếu join token hoặc certificate-key. Hãy đảm bảo đã khai báo k8s_control_plane_endpoint cho cụm HA."
+  when: not k8s_cp_kubelet_conf.stat.exists
+
+- name: Join secondary control plane node to cluster
+  ansible.builtin.command:
+    cmd: >-
+      {{ hostvars[groups['k8s_masters'][0]]['k8s_worker_join_command'] }}
+      --control-plane
+      --certificate-key {{ hostvars[groups['k8s_masters'][0]]['k8s_control_plane_cert_key'] }}
+      --apiserver-advertise-address {{ ansible_default_ipv4.address }}
+  when: not k8s_cp_kubelet_conf.stat.exists
+  register: k8s_cp_join_result
+  changed_when: k8s_cp_join_result.rc == 0

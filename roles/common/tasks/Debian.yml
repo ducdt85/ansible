@@ -1,0 +1,28 @@
+# ============================================================
+# roles/common/tasks/Debian.yml — Debian/Ubuntu specific tasks
+# ============================================================
+
+---
+- name: "Common | Debian | Update apt cache"
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  tags:
+    - common
+    - packages
+
+- name: "Common | Debian | Install common packages"
+  ansible.builtin.apt:
+    name: "{{ common_packages.Debian }}"
+    state: present
+  tags:
+    - common
+    - packages
+
+- name: "Common | Debian | Install python3-apt for package module"
+  ansible.builtin.apt:
+    name: python3-apt
+    state: present
+  tags:
+    - common
+    - packages

@@ -1,0 +1,44 @@
+# ============================================================
+# roles/database/tasks/postgresql.yml — PostgreSQL configuration
+# Cross-platform compatible
+# ============================================================
+
+---
+- name: "Database | PostgreSQL | Configure postgresql.conf"
+  ansible.builtin.template:
+    src: postgresql/postgresql.conf.j2
+    dest: "{{ postgresql_conf_path }}"
+    mode: "0644"
+    owner: postgres
+    group: postgres
+  notify: Restart postgresql
+  tags:
+    - database
+    - config
+
+- name: "Database | PostgreSQL | Configure pg_hba.conf"
+  ansible.builtin.template:
+    src: postgresql/pg_hba.conf.j2
+    dest: "{{ postgresql_hba_path }}"
+    mode: "0640"
+    owner: postgres
+    group: postgres
+  notify: Restart postgresql
+  tags:
+    - database
+    - config
+
+- name: "Database | PostgreSQL | Ensure service is running"
+  ansible.builtin.systemd:
+    name: "{{ postgresql_service }}"
+    enabled: true
+    state: started
+  tags:
+    - database
+
+- name: "Database | PostgreSQL | Configure replication (if replica)"
+  ansible.builtin.include_tasks: replication.yml
+  when: postgresql_replica_mode in ["sync", "async"]
+  tags:
+    - database
+    - replication

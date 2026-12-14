@@ -1,0 +1,108 @@
+# ============================================================
+# roles/common/vars/main.yml — Internal computed variables
+# These variables have higher precedence than defaults/
+# and should NOT be overridden by users.
+# ============================================================
+
+# --- OS Detection & Normalization ------------------------------
+# Map Ansible facts to our internal distribution family
+os_family_map:
+  Debian: "Debian"
+  Ubuntu: "Debian"
+  LinuxMint: "Debian"
+  RedHat: "RedHat"
+  CentOS: "RedHat"
+  Rocky: "RedHat"
+  AlmaLinux: "RedHat"
+  Fedora: "RedHat"
+  OracleLinux: "RedHat"
+  SLES: "Suse"
+  openSUSE Leap: "Suse"
+  openSUSE Tumbleweed: "Suse"
+  Archlinux: "Archlinux"
+  ManjaroLinux: "Archlinux"
+
+# Resolved distribution family (computed at runtime)
+distribution_family: "{{ os_family_map.get(ansible_facts['distribution'], ansible_facts['os_family']) }}"
+
+# Package manager for this distribution
+package_manager_map:
+  Debian: "apt"
+  RedHat: "dnf"
+  Suse: "zypper"
+  Archlinux: "pacman"
+
+pkg_mgr: "{{ package_manager_map.get(distribution_family, 'apt') }}"
+
+# Service manager (usually systemd for modern Linux)
+service_manager: "systemd"
+
+# --- Firewall Backend Selection --------------------------------
+# Auto-detect firewall backend based on distribution
+firewall_backend_resolved: >-
+  {{ "ufw" if distribution_family == "Debian"
+      else "firewalld" if distribution_family in ["RedHat", "Suse"]
+      else "ufw" if distribution_family == "Archlinux"
+      else "nftables" }}
+
+# Final firewall backend (user override or auto-detected)
+firewall_backend_final: "{{ 'auto' if firewall_backend == 'auto' else firewall_backend }}"
+firewall_backend_effective: "{{ firewall_backend_resolved if firewall_backend_final == 'auto' else firewall_backend_final }}"
+
+# --- Python Interpreter Detection -------------------------------
+python_interpreter_resolved: >-
+  {{ "/usr/bin/python3" if ansible_facts['distribution'] in ['Ubuntu', 'Debian', 'LinuxMint']
+      else "/usr/bin/python3" if ansible_facts['distribution'] in ['Rocky', 'AlmaLinux', 'Fedora', 'CentOS']
+      else "/usr/bin/python3" if ansible_facts['distribution'] in ['openSUSE Leap', 'openSUSE Tumbleweed', 'SLES']
+      else "/usr/bin/python" if ansible_facts['distribution'] in ['Archlinux', 'ManjaroLinux']
+      else "/usr/bin/python3" }}
+
+# --- Service Names by Distribution ------------------------------
+service_names:
+  chrony:
+    Debian: "chrony"
+    RedHat: "chronyd"
+    Suse: "chronyd"
+    Archlinux: "chronyd"
+  ssh:
+    Debian: "ssh"
+    RedHat: "sshd"
+    Suse: "sshd"
+    Archlinux: "sshd"
+  fail2ban:
+    Debian: "fail2ban"
+    RedHat: "fail2ban"
+    Suse: "fail2ban"
+    Archlinux: "fail2ban"
+
+# --- Configuration Paths by Distribution ------------------------
+config_paths:
+  chrony_conf:
+    Debian: "/etc/chrony/chrony.conf"
+    RedHat: "/etc/chrony.conf"
+    Suse: "/etc/chrony.conf"
+    Archlinux: "/etc/chrony.conf"
+  sshd_config:
+    Debian: "/etc/ssh/sshd_config"
+    RedHat: "/etc/ssh/sshd_config"
+    Suse: "/etc/ssh/sshd_config"
+    Archlinux: "/etc/ssh/sshd_config"
+  sysctl_conf:
+    Debian: "/etc/sysctl.d/99-ansible.conf"
+    RedHat: "/etc/sysctl.d/99-ansible.conf"
+    Suse: "/etc/sysctl.d/99-ansible.conf"
+    Archlinux: "/etc/sysctl.d/99-ansible.conf"
+  logrotate_conf:
+    Debian: "/etc/logrotate.conf"
+    RedHat: "/etc/logrotate.conf"
+    Suse: "/etc/logrotate.conf"
+    Archlinux: "/etc/logrotate.conf"
+
+# --- Resolved values for templates ------------------------------
+chrony_service: "{{ service_names.chrony[distribution_family] }}"
+ssh_service: "{{ service_names.ssh[distribution_family] }}"
+fail2ban_service: "{{ service_names.fail2ban[distribution_family] }}"
+chrony_conf_path: "{{ config_paths.chrony_conf[distribution_family] }}"
+sshd_config_path: "{{ config_paths.sshd_config[distribution_family] }}"
+sysctl_conf_path: "{{ config_paths.sysctl_conf[distribution_family] }}"
+logrotate_conf_path: "{{ config_paths.logrotate_conf[distribution_family] }}"

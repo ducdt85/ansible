@@ -1,0 +1,17 @@
+- name: 1. Prepare all nodes (OS, Containerd, Kubeadm/Kubelet)
+  ansible.builtin.include_tasks: common/main.yml
+
+- name: 2. Setup Control Plane
+  ansible.builtin.include_tasks: control_plane/main.yml
+  when: "'k8s_masters' in group_names"
+
+- name: 3. Join Worker Nodes
+  ansible.builtin.include_tasks: worker/main.yml
+  when: "'k8s_workers' in group_names"
+
+- name: 4. Deploy Addons & Verify Cluster
+  ansible.builtin.include_tasks: "{{ item }}"
+  loop:
+    - addons/main.yml
+    - verify.yml
+  when: inventory_hostname == groups['k8s_masters'][0]

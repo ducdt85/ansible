@@ -1,0 +1,74 @@
+# ============================================================
+# roles/common/tasks/main.yml — common role entry point
+# ============================================================
+
+---
+- name: "Common | Gather distribution facts"
+  ansible.builtin.setup:
+    gather_subset:
+      - distribution
+      - distribution_version
+      - distribution_major_version
+      - os_family
+      - architecture
+  tags:
+    - always
+
+- name: "Common | Set distribution_family fact"
+  ansible.builtin.set_fact:
+    distribution_family: "{{ distribution_family }}"
+  tags:
+    - always
+
+- name: "Common | Include OS-specific tasks"
+  ansible.builtin.include_tasks: "{{ distribution_family }}.yml"
+  tags:
+    - common
+    - packages
+
+- name: "Common | Ensure timezone is set"
+  ansible.builtin.timezone:
+    name: "{{ timezone }}"
+  tags:
+    - common
+    - timezone
+
+- name: "Common | Harden SSH"
+  ansible.builtin.include_tasks: ssh.yml
+  tags:
+    - common
+    - security
+    - ssh
+
+- name: "Common | Configure firewall"
+  ansible.builtin.include_tasks: firewall.yml
+  tags:
+    - common
+    - firewall
+    - security
+
+- name: "Common | Configure sysctl for performance"
+  ansible.builtin.include_tasks: sysctl.yml
+  tags:
+    - common
+    - kernel
+    - performance
+
+- name: "Common | Configure logrotate"
+  ansible.builtin.include_tasks: logrotate.yml
+  tags:
+    - common
+    - logging
+
+- name: "Common | Set up deploy user"
+  ansible.builtin.include_tasks: deploy_user.yml
+  tags:
+    - common
+    - users
+
+- name: "Common | Install fail2ban (optional)"
+  ansible.builtin.include_tasks: fail2ban.yml
+  tags:
+    - common
+    - fail2ban
+    - security

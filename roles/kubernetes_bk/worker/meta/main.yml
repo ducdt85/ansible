@@ -1,0 +1,26 @@
+# ============================================================
+# roles/kubernetes/worker_join/meta/main.yml — Worker join role
+# ============================================================
+
+---
+galaxy_info:
+  author: DevOps Team
+  description: Kubernetes worker node join
+  company: ""
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: ["20.04", "22.04", "24.04"]
+    - name: Debian
+      versions: ["11", "12"]
+    - name: EL
+      versions: ["8", "9"]
+    - name: SUSE
+      versions: ["15"]
+    - name: Archlinux
+      versions: ["rolling"]
+  galaxy_tags:
+    - kubernetes
+    - worker-join
+    - node-join

@@ -1,0 +1,7 @@
+---
+# Internal constants (not intended to be overridden by end users)
+helm_base_allowed_states:
+  - "present"
+  - "absent"
+
+helm_base_temp_values_prefix: "/tmp/ansible-helm-base"

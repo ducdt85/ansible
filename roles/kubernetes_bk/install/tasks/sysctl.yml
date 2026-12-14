@@ -1,0 +1,92 @@
+# ============================================================
+# roles/kubernetes/base/tasks/common/sysctl.yml — Kernel parameters for Kubernetes
+# ============================================================
+
+---
+- name: "Kubernetes | Sysctl | Ensure br_netfilter module is loaded"
+  ansible.builtin.modprobe:
+    name: br_netfilter
+    state: present
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel
+
+- name: "Kubernetes | Sysctl | Ensure overlay module is loaded (for containerd)"
+  ansible.builtin.modprobe:
+    name: overlay
+    state: present
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel
+
+- name: "Kubernetes | Sysctl | Wait for br_netfilter module to be available"
+  ansible.builtin.wait_for:
+    path: /proc/sys/net/bridge/bridge-nf-call-iptables
+    timeout: 10
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel
+
+- name: "Kubernetes | Sysctl | Disable swap (required for kubelet)"
+  ansible.builtin.command: swapoff -a
+  changed_when: false
+  failed_when: false
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel
+
+- name: "Kubernetes | Sysctl | Remove swap entries from fstab"
+  ansible.builtin.mount:
+    name: "{{ item }}"
+    fstype: swap
+    state: absent
+  loop: "{{ ansible_facts.mounts | selectattr('fstype', 'equalto', 'swap') | map(attribute='mount') | list }}"
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel
+
+- name: "Kubernetes | Sysctl | Persist module loading"
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/kubernetes.conf
+    content: |
+      # Kubernetes required modules
+      br_netfilter
+      overlay
+    mode: "0644"
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel
+
+- name: "Kubernetes | Sysctl | Set Kubernetes-specific kernel parameters"
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: true
+  loop:
+    - { name: "net.bridge.bridge-nf-call-iptables", value: "1" }
+    - { name: "net.bridge.bridge-nf-call-ip6tables", value: "1" }
+    - { name: "net.ipv4.ip_forward", value: "1" }
+    - { name: "net.ipv4.conf.all.forwarding", value: "1" }
+    - { name: "net.ipv4.conf.default.forwarding", value: "1" }
+    - { name: "net.ipv6.conf.all.forwarding", value: "1" }
+    - { name: "net.ipv6.conf.default.forwarding", value: "1" }
+    - { name: "fs.inotify.max_user_watches", value: "524288" }
+    - { name: "fs.inotify.max_user_instances", value: "512" }
+    - { name: "fs.file-max", value: "1000000" }
+    - { name: "vm.max_map_count", value: "262144" }
+    - { name: "vm.swappiness", value: "0" }
+    - { name: "vm.overcommit_memory", value: "1" }
+    - { name: "kernel.panic", value: "10" }
+    - { name: "kernel.panic_on_oops", value: "1" }
+  notify: Reload sysctl
+  tags:
+    - kubernetes
+    - sysctl
+    - kernel

@@ -1,0 +1,18 @@
+# ============================================================
+# roles/kubernetes/addons/longhorn/meta/main.yml — Longhorn wrapper
+# ============================================================
+
+---
+dependencies:
+  - role: kubernetes/base
+
+galaxy_info:
+  author: DevOps Team
+  description: Install Longhorn addon
+  company: ""
+  license: MIT
+  min_ansible_version: "2.15"
+  galaxy_tags:
+    - kubernetes
+    - longhorn
+    - addon

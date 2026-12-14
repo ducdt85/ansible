@@ -1,0 +1,32 @@
+# ============================================================
+# roles/kubernetes/base/tasks/workers/labels_taints.yml — Label and taint worker nodes
+# ============================================================
+
+---
+- name: "Kubernetes | Workers | Label worker nodes"
+  kubernetes.core.k8s_label:
+    name: "{{ inventory_hostname }}"
+    labels: "{{ worker_labels }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  when: worker_labels | length > 0
+  tags:
+    - kubernetes
+    - workers
+    - join
+
+- name: "Kubernetes | Workers | Taint worker nodes"
+  kubernetes.core.k8s_taint:
+    name: "{{ inventory_hostname }}"
+    key: "{{ item.key }}"
+    value: "{{ item.value.value | default('') }}"
+    effect: "{{ item.value.effect }}"
+    state: present
+    kubeconfig: /etc/kubernetes/admin.conf
+  loop: "{{ worker_taints | dict2items }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  when: worker_taints | length > 0
+  tags:
+    - kubernetes
+    - workers
+    - join

@@ -1,0 +1,36 @@
+---
+- name: Validate OS family and cgroup v2 support
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] in ['Debian', 'RedHat']
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: "OS family {{ ansible_facts['os_family'] }} is not supported. Only Debian/Ubuntu or RHEL/Rocky/AlmaLinux using systemd are supported."
+    quiet: true
+  tags: [common, always]
+
+- name: Verify cgroup v2 is enabled on host (Required for K8s 1.35+)
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: cgroup_v2_check
+  failed_when: not cgroup_v2_check.stat.exists
+  tags: [common, always]
+
+- name: Configure OS-specific repositories and dependencies
+  ansible.builtin.include_tasks: "os_{{ ansible_os_family | lower }}.yml"
+  tags: [common, os]
+
+- name: Configure system settings (Swap, Kernel modules, Sysctl, Firewall)
+  ansible.builtin.include_tasks: system.yml
+  tags: [common, system]
+
+- name: Install and configure Containerd 2.x runtime
+  ansible.builtin.include_tasks: containerd.yml
+  tags: [common, containerd]
+
+- name: Install Kubernetes binaries (kubelet, kubeadm, kubectl) and hold versions
+  ansible.builtin.include_tasks: kubernetes.yml
+  tags: [common, packages]
+
+- name: Flush handlers to ensure containerd and sysctl changes apply immediately
+  ansible.builtin.meta: flush_handlers
+  tags: [common]

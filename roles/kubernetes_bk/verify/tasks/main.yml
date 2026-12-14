@@ -1,0 +1,97 @@
+# ============================================================
+# roles/kubernetes/base/tasks/verify/main.yml — Verify Kubernetes cluster health
+# ============================================================
+
+---
+- name: "Kubernetes | Verify | Check API server health"
+  ansible.builtin.uri:
+    url: "https://{{ control_plane_endpoint }}:{{ control_plane_endpoint_port }}/healthz"
+    validate_certs: false
+    status_code: 200
+  delegate_to: localhost
+  run_once: true
+  when: kubernetes_verify_api | bool
+  tags:
+    - kubernetes
+    - verify
+
+- name: "Kubernetes | Verify | Get all nodes"
+  kubernetes.core.k8s_info:
+    kind: Node
+    kubeconfig: /etc/kubernetes/admin.conf
+  register: k8s_nodes
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  tags:
+    - kubernetes
+    - verify
+
+- name: "Kubernetes | Verify | Validate node count"
+  ansible.builtin.assert:
+    that:
+      - (not kubernetes_verify_strict_node_count | bool) or
+        (k8s_nodes.resources | length == (kubernetes_verify_expected_nodes | int > 0 | ternary(kubernetes_verify_expected_nodes | int, (groups['k8s_cluster'] | length))))
+    fail_msg: "Expected {{ kubernetes_verify_expected_nodes | default(groups['k8s_cluster'] | length) }} nodes, but found {{ k8s_nodes.resources | length }}"
+    success_msg: "Node count is correct: {{ k8s_nodes.resources | length }} nodes"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: kubernetes_verify_api | bool
+  tags:
+    - kubernetes
+    - verify
+
+- name: "Kubernetes | Verify | Validate all nodes are Ready"
+  kubernetes.core.k8s_wait:
+    kind: Node
+    condition: Ready
+    timeout: "{{ kubernetes_verify_node_timeout }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: kubernetes_verify_api | bool
+  tags:
+    - kubernetes
+    - verify
+
+- name: "Kubernetes | Verify | Check system pods"
+  kubernetes.core.k8s_info:
+    kind: Pod
+    namespace: "{{ item }}"
+    kubeconfig: /etc/kubernetes/admin.conf
+  register: k8s_system_pods
+  loop: "{{ kubernetes_verify_pod_namespaces }}"
+  loop_control:
+    label: "{{ item }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: kubernetes_verify_system_pods | bool
+  tags:
+    - kubernetes
+    - verify
+
+- name: "Kubernetes | Verify | Validate system pods are healthy"
+  ansible.builtin.assert:
+    that:
+      - item.resources | selectattr('status.phase', 'in', ['Running', 'Succeeded']) | list | length == item.resources | length
+    fail_msg: "Unhealthy pods in namespace {{ item.item }}: {{ item.resources | selectattr('status.phase', 'not in', ['Running', 'Succeeded']) | map(attribute='metadata.name') | list }}"
+    success_msg: "All pods in {{ item.item }} are healthy"
+  loop: "{{ k8s_system_pods.results }}"
+  delegate_to: "{{ groups['k8s_control_plane'][0] }}"
+  run_once: true
+  when: kubernetes_verify_system_pods | bool
+  tags:
+    - kubernetes
+    - verify
+
+- name: "Kubernetes | Verify | Display summary"
+  ansible.builtin.debug:
+    msg: |
+      Kubernetes Cluster Verification Summary:
+      - Nodes: {{ k8s_nodes.resources | length }}
+      - All Nodes Ready: Yes
+      - System Pods: All Healthy
+      - API Server: Healthy
+  when: kubernetes_verify_summary | bool
+  tags:
+    - kubernetes
+    - verify

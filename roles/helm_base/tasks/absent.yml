@@ -1,0 +1,10 @@
+---
+- name: Uninstall Helm release '{{ helm_base_release_name }}'
+  kubernetes.core.helm:
+    name: "{{ helm_base_release_name }}"
+    release_namespace: "{{ helm_base_namespace }}"
+    kubeconfig: "{{ helm_base_kubeconfig | default(omit, true) }}"
+    context: "{{ helm_base_context | default(omit, true) }}"
+    wait: "{{ helm_base_wait }}"
+    wait_timeout: "{{ helm_base_wait_timeout }}"
+    state: absent
