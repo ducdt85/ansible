@@ -97,6 +97,9 @@ sudo virsh attach-disk vagrant-k8s_k8s-worker-3 \
 vagrant snapshot save k8s-worker-2 before-minio
 vagrant snapshot save k8s-worker-3 before-minio 
 vagrant up k8s-worker-2 k8s-worker-3
+
+vagrant snapshot restore k8s-worker-2 before-minio
+vagrant snapshot restore k8s-worker-3 before-minio
 ```
 
 > **Important:** Repeat **Step 1** and **Step 2** for every node in your cluster (`minio-01`, `minio-02`, etc.).
