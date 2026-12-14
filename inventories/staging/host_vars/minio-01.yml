@@ -1,6 +1,8 @@
 ---
 # Block devices and mount points specific to minio-01
 minio_disks:
-  - device: /dev/vda
+  - device: /dev/vdb
     mount_point: /mnt/disk1
+  - device: /dev/vdc
+    mount_point: /mnt/disk2
 
