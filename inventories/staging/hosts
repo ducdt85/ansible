@@ -16,7 +16,7 @@ all:
         observability:
         proxies:
         loadbalancers:
-        minio_cluster
+        minio_cluster:
 
     # --------------------------------------------------------
     # Kubernetes Cluster
@@ -65,11 +65,13 @@ all:
     loadbalancers:
       hosts:
         stg-web-01:
+          ansible_host: 192.168.56.22
         stg-web-02:
+          ansible_host: 192.168.56.23
 
     minio_cluster:
       hosts:
         minio-01:
           ansible_host: 192.168.56.22
         minio-02:
-          ansible_host: 192.168.56.23  
+          ansible_host: 192.168.56.23 
