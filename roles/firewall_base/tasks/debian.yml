@@ -1,0 +1,26 @@
+---
+# Check for the UFW binary since ufw.service state may appear as exited even when active
+- name: Check if ufw binary exists
+  ansible.builtin.stat:
+    path: /usr/sbin/ufw
+  register: _firewall_base_ufw_bin
+
+- name: Check current UFW operational status
+  ansible.builtin.command:
+    cmd: ufw status
+  register: _firewall_base_ufw_status
+  changed_when: false
+  failed_when: false
+  when: _firewall_base_ufw_bin.stat.exists
+
+- name: Open required ports in UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port | string }}"
+    proto: "{{ item.proto | default('tcp') }}"
+  loop: "{{ firewall_base_ports }}"
+  loop_control:
+    label: "{{ item.port }}/{{ item.proto | default('tcp') }}"
+  when:
+    - _firewall_base_ufw_bin.stat.exists
+    - "'Status: active' in (_firewall_base_ufw_status.stdout | default(''))"

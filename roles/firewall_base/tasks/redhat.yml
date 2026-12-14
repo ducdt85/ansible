@@ -1,0 +1,21 @@
+---
+# Verify that firewalld is installed, enabled at boot, and currently running
+- name: Determine if firewalld is enabled and active
+  ansible.builtin.set_fact:
+    _firewall_base_firewalld_enabled: >-
+      {{
+        'firewalld.service' in ansible_facts['services'] and
+        ansible_facts['services']['firewalld.service']['status'] == 'enabled' and
+        ansible_facts['services']['firewalld.service']['state'] == 'running'
+      }}
+
+- name: Open required ports in firewalld
+  ansible.posix.firewalld:
+    port: "{{ item.port }}/{{ item.proto | default('tcp') }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ firewall_base_ports }}"
+  loop_control:
+    label: "{{ item.port }}/{{ item.proto | default('tcp') }}"
+  when: _firewall_base_firewalld_enabled | bool

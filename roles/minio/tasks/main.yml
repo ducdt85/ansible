@@ -1,5 +1,5 @@
 # ============================================================
-# roles/keepalived/tasks/main.yml — main task orchestration
+# roles/minio/tasks/main.yml — main task orchestration
 # ============================================================
 ---
 # Delegate OS package installation to the reusable pkg_install role
@@ -8,6 +8,9 @@
     name: pkg_install
   vars:
     packages_list: "{{ minio_packages }}"
+  tags:
+    - minio
+    - packages
 
 # Ensure all cluster nodes resolve each other via /etc/hosts
 - name: Configure /etc/hosts for cluster hostname resolution
@@ -18,12 +21,28 @@
       {% for host in groups['minio_cluster'] %}
       {{ hostvars[host]['ansible_host'] }} {{ host }}
       {% endfor %}
+  tags:
+    - minio
+    - hosts
+
+# Configure firewall rules if firewall is active and ports are defined
+- name: Include firewall configuration tasks
+  ansible.builtin.include_tasks: firewall.yml
+  when: minio_firewall_ports | default([]) | length > 0
+  tags:
+    - minio
+    - firewall
 
 # Execute storage formatting and mounting tasks
 - name: Include storage preparation tasks
   ansible.builtin.include_tasks: storage.yml
+  tags:
+    - minio
+    - storage
 
 # Execute binary installation and service configuration tasks
 - name: Include MinIO installation and configuration tasks
   ansible.builtin.include_tasks: configure.yml
-
+  tags:
+    - minio
+    - configure

@@ -15,3 +15,11 @@ minio_prometheus_auth_type: "public"
 
 # Default empty list for disk definitions (overridden in host_vars)
 minio_disks: []
+
+# Firewall ports required by the MinIO role (can be overridden in group_vars/host_vars)
+minio_firewall_ports:
+  - port: 9000
+    proto: tcp
+  - port: 9001
+    proto: tcp
+

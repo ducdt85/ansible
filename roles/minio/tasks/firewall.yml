@@ -1,0 +1,9 @@
+# ============================================================
+# roles/minio/tasks/firewall.yml — firewall port rules
+# ============================================================
+---
+- name: Open MinIO ports via firewall_base role
+  ansible.builtin.include_role:
+    name: firewall_base
+  vars:
+    firewall_base_ports: "{{ minio_firewall_ports }}"

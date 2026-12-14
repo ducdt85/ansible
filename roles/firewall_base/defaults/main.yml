@@ -1,0 +1,6 @@
+---
+# List of ports to open when the system firewall is enabled/active.
+# Format:
+#   - port: 80
+#     proto: tcp   # Optional, defaults to 'tcp'
+firewall_base_ports: []

@@ -1,0 +1,17 @@
+---
+- name: Gather service facts to inspect firewall service state
+  ansible.builtin.service_facts:
+
+- name: Validate firewall_base_ports variable structure
+  ansible.builtin.assert:
+    that:
+      - firewall_base_ports is iterable
+      - firewall_base_ports is not string
+    fail_msg: "firewall_base_ports must be a list of port definitions."
+    quiet: true
+
+- name: Include OS-family specific firewall tasks when ports are provided
+  ansible.builtin.include_tasks: "{{ ansible_facts['os_family'] | lower }}.yml"
+  when:
+    - firewall_base_ports | length > 0
+    - ansible_facts['os_family'] in ['RedHat', 'Debian']

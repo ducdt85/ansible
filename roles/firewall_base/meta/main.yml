@@ -1,0 +1,22 @@
+---
+galaxy_info:
+  role_name: firewall_base
+  author: devops_team
+  description: Open firewall ports on RedHat (firewalld) and Debian (ufw) families if enabled
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: EL
+      versions:
+        - "8"
+        - "9"
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+    - name: Debian
+      versions:
+        - bullseye
+        - bookworm
+
+dependencies: []
