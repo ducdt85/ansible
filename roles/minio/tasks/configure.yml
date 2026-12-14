@@ -1,0 +1,43 @@
+---
+# Download MinIO server and MinIO client (mc) binaries in a single loop
+- name: Download MinIO server and client binaries
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ item.dest }}"
+    mode: "0755"
+    owner: root
+    group: root
+  loop:
+    - { url: "{{ minio_binary_url }}", dest: "{{ minio_bin_path }}" }
+    - { url: "{{ minio_mc_url }}", dest: "{{ minio_mc_bin_path }}" }
+  notify: Restart minio
+
+# Render MinIO environment configuration file from Jinja2 template
+- name: Deploy MinIO environment configuration
+  ansible.builtin.template:
+    src: minio.env.j2
+    dest: "{{ minio_env_file }}"
+    owner: "{{ minio_user }}"
+    group: "{{ minio_group }}"
+    mode: "0640"
+  notify: Restart minio
+
+# Render systemd service unit file from Jinja2 template
+- name: Deploy MinIO systemd service unit
+  ansible.builtin.template:
+    src: minio.service.j2
+    dest: /etc/systemd/system/minio.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart minio
+
+# Ensure MinIO service is active and enabled on boot
+- name: Ensure MinIO service is started and enabled
+  ansible.builtin.systemd:
+    name: minio
+    state: started
+    enabled: true
+    daemon_reload: true

@@ -1,0 +1,17 @@
+---
+# Default system user and group for MinIO daemon
+minio_user: minio-user
+minio_group: minio-user
+
+# Binary installation paths and official download URLs
+minio_bin_path: /usr/local/bin/minio
+minio_mc_bin_path: /usr/local/bin/mc
+minio_binary_url: "https://min.io"
+minio_mc_url: "https://min.io"
+
+# Environment configuration and Prometheus metrics exposure
+minio_env_file: /etc/default/minio
+minio_prometheus_auth_type: "public"
+
+# Default empty list for disk definitions (overridden in host_vars)
+minio_disks: []

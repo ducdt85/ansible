@@ -1,0 +1,48 @@
+# ============================================================
+# roles/minio/tasks/storage.yml 
+# ============================================================
+---
+# Create dedicated system group for MinIO
+- name: Ensure MinIO system group exists
+  ansible.builtin.group:
+    name: "{{ minio_group }}"
+    system: true
+    state: present
+
+# Create non-login system user for running MinIO securely
+- name: Ensure MinIO system user exists
+  ansible.builtin.user:
+    name: "{{ minio_user }}"
+    group: "{{ minio_group }}"
+    system: true
+    create_home: false
+    shell: /sbin/nologin
+    state: present
+
+# Format raw block devices with XFS (force: false prevents accidental data wipe)
+- name: Format data disks with XFS filesystem
+  community.general.filesystem:
+    fstype: xfs
+    dev: "{{ item.device }}"
+    force: false
+  loop: "{{ minio_disks }}"
+
+# Mount formatted XFS drives and persist entries in /etc/fstab
+- name: Mount XFS data disks and persist in /etc/fstab
+  ansible.posix.mount:
+    path: "{{ item.mount_point }}"
+    src: "{{ item.device }}"
+    fstype: xfs
+    opts: defaults,noatime
+    state: mounted
+  loop: "{{ minio_disks }}"
+
+# Ensure MinIO user owns all mounted data directories
+- name: Set directory ownership and permissions on mount points
+  ansible.builtin.file:
+    path: "{{ item.mount_point }}"
+    owner: "{{ minio_user }}"
+    group: "{{ minio_group }}"
+    mode: "0755"
+    state: directory
+  loop: "{{ minio_disks }}"

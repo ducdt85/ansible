@@ -1,0 +1,29 @@
+# ============================================================
+# roles/keepalived/tasks/main.yml — main task orchestration
+# ============================================================
+---
+# Delegate OS package installation to the reusable pkg_install role
+- name: Install OS dependencies via pkg_install role
+  ansible.builtin.include_role:
+    name: pkg_install
+  vars:
+    packages_list: "{{ minio_packages }}"
+
+# Ensure all cluster nodes resolve each other via /etc/hosts
+- name: Configure /etc/hosts for cluster hostname resolution
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - MINIO CLUSTER"
+    block: |
+      {% for host in groups['minio_cluster'] %}
+      {{ hostvars[host]['ansible_host'] }} {{ host }}
+      {% endfor %}
+
+# Execute storage formatting and mounting tasks
+- name: Include storage preparation tasks
+  ansible.builtin.include_tasks: storage.yml
+
+# Execute binary installation and service configuration tasks
+- name: Include MinIO installation and configuration tasks
+  ansible.builtin.include_tasks: configure.yml
+

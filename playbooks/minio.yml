@@ -1,0 +1,20 @@
+# ansible-playbook -i inventories/staging/hosts playbooks/minio.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy"   --vault-password-file .vault_pass 2>&1
+# ansible-playbook -i inventories/staging/hosts playbooks/minio.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy"   --vault-password-file .vault_pass 2>&1 -t "config"
+---
+- name: Provision and configure MinIO distributed cluster
+  hosts: minio_cluster
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify target hosts belong to a supported OS family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat', 'Suse']
+        fail_msg: "Unsupported OS family: {{ ansible_facts['os_family'] }}"
+        quiet: true
+      tags:
+        - always
+
+  roles:
+    - role: minio

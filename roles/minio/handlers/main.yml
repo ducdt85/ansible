@@ -1,0 +1,15 @@
+# ============================================================
+# roles/minio/handlers/main.yml — role handlers
+# ============================================================
+---
+# Reload systemd manager configuration when unit files change
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# Restart MinIO service upon binary or configuration updates
+- name: Restart minio
+  ansible.builtin.systemd:
+    name: minio
+    state: restarted
+    enabled: true

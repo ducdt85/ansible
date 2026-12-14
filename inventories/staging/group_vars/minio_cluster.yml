@@ -1,0 +1,17 @@
+---
+# Distributed cluster volume expansion syntax
+minio_volumes: "http://minio-0{1...2}:9000/mnt/disk{1...4}"
+
+# Root credentials (recommend encrypting via ansible-vault in production)
+minio_root_user: "admin"
+minio_root_password: "ChangeMeToAStrongPassword123!"
+
+# Network ports for S3 API and Web Console
+minio_api_port: 9000
+minio_console_port: 9001
+
+# Required OS packages passed to the shared pkg_install role
+minio_packages:
+  - xfsprogs
+  - wget
+  - curl
