@@ -1,0 +1,67 @@
+# ============================================================
+# roles/kafka/tasks/sysctl.yml — kernel parameter tuning
+# ============================================================
+---
+- name: Set net.core.somaxconn for high connection backlog
+  ansible.posix.sysctl:
+    name: net.core.somaxconn
+    value: "{{ kafka_sysctl_somaxconn }}"
+    state: present
+    reload: true
+  when: kafka_sysctl_somaxconn | default(0) | int > 0
+
+- name: Set net.core.netdev_max_backlog
+  ansible.posix.sysctl:
+    name: net.core.netdev_max_backlog
+    value: "{{ kafka_sysctl_max_syn_backlog }}"
+    state: present
+    reload: true
+  when: kafka_sysctl_max_syn_backlog | default(0) | int > 0
+
+- name: Set fs.file-max for high file descriptor limits
+  ansible.posix.sysctl:
+    name: fs.file-max
+    value: "{{ kafka_sysctl_fs_file_max }}"
+    state: present
+    reload: true
+  when: kafka_sysctl_fs_file_max | default(0) | int > 0
+
+- name: Set vm.swappiness to 1 (minimize swap for Kafka)
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ kafka_sysctl_vm_swappiness }}"
+    state: present
+    reload: true
+  when: kafka_sysctl_vm_swappiness | default(0) | int >= 0
+
+- name: Set vm.dirty_ratio
+  ansible.posix.sysctl:
+    name: vm.dirty_ratio
+    value: "{{ kafka_sysctl_vm_dirty_ratio }}"
+    state: present
+    reload: true
+  when: kafka_sysctl_vm_dirty_ratio | default(0) | int > 0
+
+- name: Set vm.dirty_background_ratio
+  ansible.posix.sysctl:
+    name: vm.dirty_background_ratio
+    value: "{{ kafka_sysctl_vm_dirty_background_ratio }}"
+    state: present
+    reload: true
+  when: kafka_sysctl_vm_dirty_background_ratio | default(0) | int > 0
+
+- name: Increase ulimits for kafka user (soft)
+  ansible.builtin.pam_limits:
+    domain: "{{ kafka_user }}"
+    limit_type: soft
+    limit_item: nofile
+    value: "{{ kafka_sysctl_fs_file_max }}"
+  when: kafka_sysctl_fs_file_max | default(0) | int > 0
+
+- name: Increase ulimits for kafka user (hard)
+  ansible.builtin.pam_limits:
+    domain: "{{ kafka_user }}"
+    limit_type: hard
+    limit_item: nofile
+    value: "{{ kafka_sysctl_fs_file_max }}"
+  when: kafka_sysctl_fs_file_max | default(0) | int > 0

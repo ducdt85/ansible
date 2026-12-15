@@ -1,0 +1,15 @@
+# ============================================================
+# roles/kafka/handlers/main.yml — role handlers
+# ============================================================
+---
+- name: Restart kafka
+  ansible.builtin.systemd:
+    name: "{{ kafka_service_name }}"
+    state: restarted
+    daemon_reload: true
+  listen: Restart kafka
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  listen: Reload systemd

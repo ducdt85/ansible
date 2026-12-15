@@ -1,0 +1,74 @@
+# ============================================================
+# roles/kafka/tasks/configure.yml — server.properties & systemd
+# ============================================================
+---
+- name: Compute heap opts with fallback
+  ansible.builtin.set_fact:
+    kafka_computed_heap_opts: "{{ '-Xms' ~ (ansible_facts['memory_mb'] | int // 4) ~ 'm -Xmx' ~ (ansible_facts['memory_mb'] | int // 2) ~ 'm' if (ansible_facts['memory_mb'] is defined and ansible_facts['memory_mb'] | int > 0) else kafka_heap_opts_fallback }}"
+  tags:
+    - config
+    - kafka_config
+
+- name: Deploy Kafka server.properties
+  ansible.builtin.template:
+    src: server.properties.j2
+    dest: "{{ kafka_config_path }}"
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    mode: "0644"
+  notify: Restart kafka
+  tags:
+    - config
+    - kafka_config
+
+- name: Deploy systemd service unit
+  ansible.builtin.template:
+    src: kafka.service.j2
+    dest: "{{ kafka_systemd_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+  tags:
+    - config
+    - kafka_config
+
+- name: Format KRaft storage (idempotent via creates)
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-storage.sh format -t {{ kafka_cluster_id }} -c {{ kafka_config_path }}
+  args:
+    creates: "{{ kafka_log_dirs }}/meta.properties"
+  when:
+    - kafka_kraft_enabled | default(true) | bool
+    - _kafka_effective_mode == "single" or _kafka_is_first_node
+  tags:
+    - config
+    - kafka_config
+    - storage
+
+- name: Format KRaft storage on other nodes (after first node)
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-storage.sh format -t {{ kafka_cluster_id }} -c {{ kafka_config_path }}
+  args:
+    creates: "{{ kafka_log_dirs }}/meta.properties"
+  when:
+    - kafka_kraft_enabled | default(true) | bool
+    - _kafka_effective_mode == "cluster"
+    - not _kafka_is_first_node
+  tags:
+    - config
+    - kafka_config
+    - storage
+
+- name: Fix ownership on data directories after KRaft formatting
+  ansible.builtin.file:
+    path: "{{ kafka_log_dirs }}"
+    state: directory
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    recurse: true
+  when: kafka_kraft_enabled | default(true) | bool
+  tags:
+    - config
+    - kafka_config
+    - storage

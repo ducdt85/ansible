@@ -34,6 +34,9 @@
     - service
     - rabbitmq_service
 
+- name: RabbitMQ | Diagnostics
+  ansible.builtin.import_tasks: diagnostics.yml    
+
 - name: Configure cluster and enable plugins (cluster mode only)
   ansible.builtin.import_tasks: cluster_setup.yml
   when: _rabbitmq_effective_mode == "cluster"

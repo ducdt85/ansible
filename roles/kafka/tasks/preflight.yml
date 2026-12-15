@@ -1,0 +1,87 @@
+# ============================================================
+# roles/kafka/tasks/preflight.yml — preflight checks & auto-config
+# ============================================================
+---
+- name: Determine effective Kafka mode
+  ansible.builtin.set_fact:
+    _kafka_effective_mode: "{{ 'single' if (kafka_mode == 'auto' and groups[kafka_cluster_group] | length == 1) else (kafka_mode if kafka_mode in ['single', 'cluster'] else 'cluster') }}"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Identify first node and broker index
+  ansible.builtin.set_fact:
+    _kafka_is_first_node: "{{ inventory_hostname == groups[kafka_cluster_group][0] }}"
+    _kafka_broker_count: "{{ groups[kafka_cluster_group] | length }}"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Compute broker ID (1-based index in group)
+  ansible.builtin.set_fact:
+    kafka_broker_id: "{{ (groups[kafka_cluster_group] | map('extract', hostvars) | map(attribute='inventory_hostname') | list).index(inventory_hostname) + 1 }}"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Compute replication factor and min.insync.replicas
+  ansible.builtin.set_fact:
+    _kafka_effective_replication_factor: "{{ 3 if (_kafka_effective_mode == 'cluster' and _kafka_broker_count >= 3) else (_kafka_broker_count if _kafka_effective_mode == 'cluster' else 1) }}"
+    _kafka_effective_min_insync_replicas: "{{ 2 if (_kafka_effective_mode == 'cluster' and _kafka_broker_count >= 3) else (_kafka_broker_count - 1 if _kafka_effective_mode == 'cluster' and _kafka_broker_count >= 2 else 1) }}"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Build controller quorum voters string
+  ansible.builtin.set_fact:
+    _kafka_hosts_list: "{{ groups[kafka_cluster_group] | map('extract', hostvars) | map(attribute='ansible_facts.default_ipv4.address') | list }}"
+  when:
+    - kafka_kraft_enabled | default(true) | bool
+    - _kafka_effective_mode == "cluster"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Build controller quorum voters string (cluster mode)
+  ansible.builtin.set_fact:
+    kafka_controller_quorum_voters: "{% set ns = namespace(out=[]) %}{% for ip in _kafka_hosts_list %}{% set idx = loop.index %}{% set ns.out = ns.out + [idx ~ '@' ~ ip ~ ':' ~ kafka_controller_listener_port] %}{% endfor %}{{ ns.out | join(',') }}"
+  when:
+    - kafka_kraft_enabled | default(true) | bool
+    - _kafka_effective_mode == "cluster"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Set default controller quorum for single node
+  ansible.builtin.set_fact:
+    kafka_controller_quorum_voters: "1@{{ ansible_facts['default_ipv4']['address'] }}:{{ kafka_controller_listener_port }}"
+  when:
+    - kafka_kraft_enabled | default(true) | bool
+    - _kafka_effective_mode == "single"
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Verify Java is available
+  ansible.builtin.command: "java -version"
+  register: _java_version
+  changed_when: false
+  failed_when: false
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Display Java version
+  ansible.builtin.debug:
+    msg: "Java: {{ _java_version.stderr.split('\\n')[0] }}"
+  when: _java_version.stderr is defined
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Display effective Kafka mode
+  ansible.builtin.debug:
+    msg: "Kafka mode: {{ _kafka_effective_mode }} (brokers: {{ _kafka_broker_count }}, replication: {{ _kafka_effective_replication_factor }}, min.insync: {{ _kafka_effective_min_insync_replicas }}, kraft: {{ kafka_kraft_enabled }})"
+  tags:
+    - preflight
+    - kafka_preflight

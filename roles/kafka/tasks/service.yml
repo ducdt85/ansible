@@ -1,0 +1,67 @@
+# ============================================================
+# roles/kafka/tasks/service.yml — service management
+# ============================================================
+---
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+  tags:
+    - service
+    - kafka_service
+
+- name: Ensure Kafka service is started and enabled
+  ansible.builtin.systemd:
+    name: "{{ kafka_service_name }}"
+    state: "{{ kafka_service_state }}"
+    enabled: "{{ kafka_service_enabled }}"
+  tags:
+    - service
+    - kafka_service
+
+- name: Wait for Kafka broker to be ready
+  ansible.builtin.wait_for:
+    host: "{{ kafka_bind_address }}"
+    port: "{{ kafka_port }}"
+    timeout: 300
+    state: started
+  when: kafka_service_state == "started"
+  ignore_errors: true
+  register: _kafka_wait_broker
+  tags:
+    - service
+    - kafka_service
+
+- name: Wait for Kafka controller to be ready (KRaft)
+  ansible.builtin.wait_for:
+    host: "{{ kafka_bind_address }}"
+    port: "{{ kafka_controller_listener_port }}"
+    timeout: 120
+    state: started
+  when:
+    - kafka_service_state == "started"
+    - kafka_kraft_enabled | default(true) | bool
+  ignore_errors: true
+  register: _kafka_wait_controller
+  tags:
+    - service
+    - kafka_service
+
+- name: Check Kafka service status if broker wait failed
+  ansible.builtin.command: systemctl status {{ kafka_service_name }} --no-pager -l
+  register: _kafka_service_status
+  changed_when: false
+  failed_when: false
+  when: _kafka_wait_broker is failed or _kafka_wait_controller is failed
+  tags:
+    - service
+    - kafka_service
+
+- name: Show recent Kafka logs if broker wait failed
+  ansible.builtin.command: journalctl -u {{ kafka_service_name }} --no-pager -l -n 50
+  register: _kafka_logs
+  changed_when: false
+  failed_when: false
+  when: _kafka_wait_broker is failed or _kafka_wait_controller is failed
+  tags:
+    - service
+    - kafka_service

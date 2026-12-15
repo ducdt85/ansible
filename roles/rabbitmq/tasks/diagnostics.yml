@@ -1,0 +1,35 @@
+
+---
+- name: Check RabbitMQ local connectivity
+  ansible.builtin.command:
+    argv:
+      - "{{ rabbitmq_diagnostics_bin_path }}"
+      - ping
+  become: true
+  become_user: rabbitmq
+  register: _rabbitmq_ping
+  changed_when: false
+  failed_when: false
+
+- name: Display RabbitMQ connectivity result
+  ansible.builtin.debug:
+    msg: "{{ _rabbitmq_ping.stdout | default(_rabbitmq_ping.stderr) }}"
+
+- name: Fail when RabbitMQ local connectivity is unavailable
+  ansible.builtin.fail:
+    msg: >-
+      RabbitMQ local CLI connectivity failed on
+      {{ inventory_hostname }}.
+      Check Erlang cookie, node name and distribution settings.
+  when: _rabbitmq_ping.rc != 0
+
+- name: Get RabbitMQ node name
+  ansible.builtin.command:
+    argv:
+      - "{{ rabbitmq_bin_path }}"
+      - eval
+      - "node()."
+  become: true
+  become_user: rabbitmq
+  register: _rabbitmq_local_node
+  changed_when: false

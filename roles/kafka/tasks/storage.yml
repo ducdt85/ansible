@@ -1,0 +1,60 @@
+# ============================================================
+# roles/kafka/tasks/storage.yml — storage directories & permissions
+# ============================================================
+---
+- name: Ensure kafka group exists
+  ansible.builtin.group:
+    name: "{{ kafka_group }}"
+    system: true
+    state: present
+
+- name: Ensure kafka user exists
+  ansible.builtin.user:
+    name: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    system: true
+    shell: /bin/false
+    home: "{{ kafka_data_dir }}"
+    create_home: false
+  notify: Reload systemd
+
+- name: Ensure log directory exists
+  ansible.builtin.file:
+    path: "{{ kafka_log_dir }}"
+    state: directory
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    mode: "0755"
+
+- name: Ensure pid directory exists
+  ansible.builtin.file:
+    path: "{{ kafka_pid_dir }}"
+    state: directory
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    mode: "0755"
+
+- name: Ensure data directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    mode: "0755"
+  loop: "{{ kafka_log_dirs.split(',') }}"
+
+- name: Ensure kafka home directory exists
+  ansible.builtin.file:
+    path: "{{ kafka_home }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+
+- name: Ensure config directory exists
+  ansible.builtin.file:
+    path: "{{ kafka_config_path | dirname }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"

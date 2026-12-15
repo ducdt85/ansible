@@ -1,0 +1,67 @@
+# ============================================================
+# inventories/staging/group_vars/kafka.yml
+# Apache Kafka KRaft Cluster Configuration
+# ============================================================
+---
+# ------------------------------------------------------------
+# Operating Mode
+# ------------------------------------------------------------
+kafka_mode: "auto"              # auto | single | cluster
+kafka_cluster_group: "kafka"    # inventory group name for cluster detection
+
+# ------------------------------------------------------------
+# KRaft Configuration
+# ------------------------------------------------------------
+kafka_kraft_enabled: true       # Use KRaft (no ZooKeeper) when true
+# kafka_zookeeper_connect: ""   # External ZooKeeper (when kraft disabled)
+
+# ------------------------------------------------------------
+# Network & Ports
+# ------------------------------------------------------------
+kafka_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+kafka_port: 9092
+kafka_controller_listener_port: 9093
+
+# ------------------------------------------------------------
+# Java & Heap (auto-tuned based on available memory)
+# ------------------------------------------------------------
+# kafka_heap_opts: ""  # Auto-calculated: -Xms(mem/4) -Xmx(mem/2)
+
+# ------------------------------------------------------------
+# Broker Configuration
+# ------------------------------------------------------------
+kafka_num_partitions: 3
+kafka_log_retention_hours: 168  # 7 days
+kafka_log_segment_bytes: 1073741824  # 1GB
+
+# ------------------------------------------------------------
+# Storage
+# ------------------------------------------------------------
+kafka_log_dirs: /var/lib/kafka/data  # Comma-separated for multiple disks
+
+# ------------------------------------------------------------
+# Security (optional)
+# ------------------------------------------------------------
+kafka_sasl_enabled: false
+kafka_ssl_enabled: false
+
+# ------------------------------------------------------------
+# OS Tuning
+# ------------------------------------------------------------
+kafka_sysctl_somaxconn: 65535
+kafka_sysctl_max_syn_backlog: 65535
+kafka_sysctl_fs_file_max: 655360
+kafka_sysctl_vm_swappiness: 1
+kafka_sysctl_vm_dirty_ratio: 80
+kafka_sysctl_vm_dirty_background_ratio: 5
+
+# ------------------------------------------------------------
+# Firewall
+# ------------------------------------------------------------
+kafka_firewall_ports:
+  - port: 9092
+    proto: tcp
+  - port: 9093
+    proto: tcp
+  - port: 9999
+    proto: tcp

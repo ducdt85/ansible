@@ -1,0 +1,3 @@
+---
+# Kafka Broker 1 (First Node / Controller)
+# No special vars needed - first node is auto-detected

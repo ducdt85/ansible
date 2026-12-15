@@ -1,0 +1,127 @@
+# ============================================================
+# roles/kafka/tasks/verify.yml — post-deployment verification
+# ============================================================
+---
+- name: Verify Kafka broker is responding
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-broker-api-versions.sh --bootstrap-server {{ kafka_bind_address }}:{{ kafka_port }}
+  register: _kafka_broker_check
+  changed_when: false
+  failed_when: false
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Display broker API versions check
+  ansible.builtin.debug:
+    msg: "Broker API Check: {{ 'OK' if _kafka_broker_check.rc == 0 else 'FAILED' }} - {{ _kafka_broker_check.stdout | default(_kafka_broker_check.stderr) }}"
+  when: _kafka_broker_check is defined
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Verify KRaft metadata (controller) is ready
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-metadata-shell.sh --snapshot {{ kafka_log_dirs }}/__cluster_metadata-0/00000000000000000000.log
+  register: _kafka_metadata_check
+  changed_when: false
+  failed_when: false
+  when: kafka_kraft_enabled | default(true) | bool
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Display metadata check result
+  ansible.builtin.debug:
+    msg: "KRaft Metadata: {{ 'OK' if _kafka_metadata_check.rc == 0 else 'FAILED' }}"
+  when: _kafka_metadata_check is defined
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Verify cluster health via broker list
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-broker-api-versions.sh --bootstrap-server {{ kafka_bind_address }}:{{ kafka_port }}
+  register: _kafka_broker_api_raw
+  changed_when: false
+  failed_when: false
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Parse broker count
+  ansible.builtin.set_fact:
+    _kafka_broker_count_parsed: "{{ _kafka_broker_api_raw.stdout | regex_findall('id: (\\d+)') | length }}"
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Display broker count
+  ansible.builtin.debug:
+    msg: "Active brokers detected: {{ _kafka_broker_count_parsed }}"
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Assert expected broker count
+  ansible.builtin.assert:
+    that:
+      - "_kafka_broker_count_parsed | int >= _kafka_broker_count | int"
+    fail_msg: "Expected at least {{ _kafka_broker_count }} brokers, got {{ _kafka_broker_count_parsed }}"
+    quiet: true
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Test topic creation (cluster mode)
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-topics.sh --create --topic __health_check__ --bootstrap-server {{ kafka_bind_address }}:{{ kafka_port }} --partitions 1 --replication-factor {{ _kafka_effective_replication_factor }} --if-not-exists
+  register: _kafka_topic_create
+  changed_when: true
+  failed_when: false
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Test topic listing
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-topics.sh --list --bootstrap-server {{ kafka_bind_address }}:{{ kafka_port }}
+  register: _kafka_topic_list
+  changed_when: false
+  failed_when: false
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Display topic list
+  ansible.builtin.debug:
+    msg: "Topics: {{ _kafka_topic_list.stdout }}"
+  when: _kafka_topic_list.stdout is defined
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Cleanup health check topic
+  ansible.builtin.command: >
+    {{ kafka_bin_path }}/kafka-topics.sh --delete --topic __health_check__ --bootstrap-server {{ kafka_bind_address }}:{{ kafka_port }}
+  register: _kafka_topic_delete
+  changed_when: true
+  failed_when: false
+  tags:
+    - verify
+    - kafka_verify
+
+- name: Display cluster mode summary
+  ansible.builtin.debug:
+    msg: |
+      Kafka Deployment Summary:
+      - Mode: {{ _kafka_effective_mode }}
+      - Brokers: {{ _kafka_broker_count }}
+      - Replication Factor: {{ _kafka_effective_replication_factor }}
+      - Min InSync Replicas: {{ _kafka_effective_min_insync_replicas }}
+      - KRaft Enabled: {{ kafka_kraft_enabled }}
+      - Cluster ID: {{ kafka_cluster_id }}
+      - Controller Quorum: {{ kafka_controller_quorum_voters }}
+  tags:
+    - verify
+    - kafka_verify

@@ -19,6 +19,7 @@ all:
         minio_cluster:
         redis_sentinel:
         rabbitmq:
+        kafka:
 
     # --------------------------------------------------------
     # Kubernetes Cluster
@@ -83,11 +84,11 @@ all:
     # --------------------------------------------------------
     redis_sentinel:
       hosts:
-        redis-01:
+        k8s-worker-1:
           ansible_host: 192.168.56.21
-        redis-02:
+        k8s-worker-2:
           ansible_host: 192.168.56.22
-        redis-03:
+        k8s-worker-3:
           ansible_host: 192.168.56.23
 
     # --------------------------------------------------------
@@ -95,9 +96,21 @@ all:
     # --------------------------------------------------------
     rabbitmq:
       hosts:
-        rabbitmq-01:
+        k8s-worker-1:
           ansible_host: 192.168.56.21
-        rabbitmq-02:
+        k8s-worker-2:
           ansible_host: 192.168.56.22
-        rabbitmq-03:
-          ansible_host: 192.168.56.23 
+        k8s-worker-3:
+          ansible_host: 192.168.56.23
+
+    # --------------------------------------------------------
+    # Apache Kafka Cluster (KRaft)
+    # --------------------------------------------------------
+    kafka:
+      hosts:
+        k8s-worker-1:
+          ansible_host: 192.168.56.21
+        k8s-worker-2:
+          ansible_host: 192.168.56.22
+        k8s-worker-3:
+          ansible_host: 192.168.56.23

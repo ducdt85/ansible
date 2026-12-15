@@ -1,12 +1,32 @@
+
 ---
-- name: Combine common and Debian packages
+# ============================================================
+# roles/pkg_install/tasks/Debian.yml
+# Debian / Ubuntu package installation
+# ============================================================
+
+- name: Combine and deduplicate common and Debian packages
   ansible.builtin.set_fact:
-    _debian_packages: "{{ (pkg_install_list | default([])) + (pkg_install_debian | default([])) }}"
+    _debian_packages: >-
+      {{
+        (
+          (pkg_install_list | default([]))
+          +
+          (pkg_install_debian | default([]))
+        ) | unique | list
+      }}
 
 - name: Install packages on Debian/Ubuntu
   ansible.builtin.apt:
     name: "{{ _debian_packages }}"
     state: "{{ pkg_install_state | default('present') }}"
-    update_cache: "{{ pkg_install_update_cache | default(true) }}"
-    cache_valid_time: 3600
+    update_cache: "{{ pkg_install_update_cache | default(true) | bool }}"
+    cache_valid_time: "{{ pkg_install_cache_valid_time | default(3600) }}"
+    lock_timeout: "{{ pkg_install_lock_timeout | default(300) }}"
+    dpkg_options: "force-confdef,force-confold"
+  become: true
+  register: _debian_install_result
+  retries: 3
+  delay: 15
+  until: _debian_install_result is succeeded
   when: _debian_packages | length > 0

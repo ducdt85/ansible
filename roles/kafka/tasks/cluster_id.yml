@@ -1,0 +1,25 @@
+# ============================================================
+# roles/kafka/tasks/cluster_id.yml — generate KRaft cluster ID after installation
+# ============================================================
+---
+- name: Generate KRaft cluster ID (first node only)
+  ansible.builtin.command: "{{ kafka_bin_path }}/kafka-storage.sh random-uuid"
+  register: _kafka_cluster_id_result
+  changed_when: true
+  check_mode: false
+  delegate_to: "{{ groups[kafka_cluster_group][0] }}"
+  run_once: true
+  when:
+    - kafka_kraft_enabled | default(true) | bool
+    - not ansible_check_mode
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Set cluster ID fact
+  ansible.builtin.set_fact:
+    kafka_cluster_id: "{{ _kafka_cluster_id_result.stdout | default('generated-at-runtime') }}"
+  when: kafka_kraft_enabled | default(true) | bool
+  tags:
+    - preflight
+    - kafka_preflight

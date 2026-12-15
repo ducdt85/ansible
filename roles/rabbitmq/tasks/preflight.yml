@@ -34,18 +34,18 @@
     reload: true
   when: rabbitmq_sysctl_fs_file_max | default(0) | int > 0
 
-- name: Increase ulimits for rabbitmq user
+- name: Increase ulimits for rabbitmq user (soft)
   ansible.builtin.pam_limits:
     domain: rabbitmq
-    limit_type: nofile
-    limit_item: soft
+    limit_type: soft
+    limit_item: nofile
     value: "{{ rabbitmq_sysctl_fs_file_max }}"
   when: rabbitmq_sysctl_fs_file_max | default(0) | int > 0
 
 - name: Increase ulimits for rabbitmq user (hard)
   ansible.builtin.pam_limits:
     domain: rabbitmq
-    limit_type: nofile
-    limit_item: hard
+    limit_type: hard
+    limit_item: nofile
     value: "{{ rabbitmq_sysctl_fs_file_max }}"
   when: rabbitmq_sysctl_fs_file_max | default(0) | int > 0

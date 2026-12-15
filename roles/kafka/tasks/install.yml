@@ -1,0 +1,95 @@
+# ============================================================
+# roles/kafka/tasks/install.yml — install Kafka from tarball
+# ============================================================
+---
+- name: Determine Kafka version and download URL
+  ansible.builtin.set_fact:
+    kafka_version: "4.4.0"
+    kafka_scala_version: "2.13"
+    kafka_download_url: "https://downloads.apache.org/kafka/4.4.0/kafka_2.13-4.4.0.tgz"
+    kafka_tarball_name: "kafka_2.13-4.4.0.tgz"
+    kafka_extracted_dir: "kafka_2.13-4.4.0"
+  tags:
+    - install
+    - kafka_install
+
+- name: Download Kafka tarball on each target host
+  ansible.builtin.get_url:
+    url: "{{ kafka_download_url }}"
+    dest: "/tmp/{{ kafka_tarball_name }}"
+    mode: "0644"
+    # checksum: "sha512:https://downloads.apache.org/kafka/3.7.0/kafka_2.13-3.7.0.tgz.sha512"
+  register: _kafka_download
+  check_mode: false
+  tags:
+    - install
+    - kafka_install
+
+- name: Remove existing Kafka installation
+  ansible.builtin.file:
+    path: "{{ kafka_home }}"
+    state: absent
+  check_mode: false
+  tags:
+    - install
+    - kafka_install
+
+- name: Extract Kafka tarball to temp location
+  ansible.builtin.unarchive:
+    src: "/tmp/{{ kafka_tarball_name }}"
+    dest: "/tmp"
+    remote_src: true
+    creates: "/tmp/{{ kafka_extracted_dir }}"
+    owner: "root"
+    group: "root"
+  check_mode: false
+  register: _kafka_extract
+  tags:
+    - install
+    - kafka_install
+
+- name: Move contents to standard path
+  ansible.builtin.shell: "rm -rf {{ kafka_home }} && mkdir -p {{ kafka_home }} && mv /tmp/{{ kafka_extracted_dir }}/* {{ kafka_home }}/"
+  args:
+    creates: "{{ kafka_home }}/bin/kafka-server-start.sh"
+  check_mode: false
+  tags:
+    - install
+    - kafka_install
+
+- name: Set ownership on Kafka home
+  ansible.builtin.file:
+    path: "{{ kafka_home }}"
+    state: directory
+    owner: "{{ kafka_user }}"
+    group: "{{ kafka_group }}"
+    recurse: true
+  tags:
+    - install
+    - kafka_install
+
+- name: Create symlink for version-agnostic path
+  ansible.builtin.file:
+    src: "{{ kafka_home }}"
+    dest: "/opt/kafka-current"
+    state: link
+    force: true
+  tags:
+    - install
+    - kafka_install
+
+- name: Clean up downloaded tarball
+  ansible.builtin.file:
+    path: "/tmp/{{ kafka_tarball_name }}"
+    state: absent
+  tags:
+    - install
+    - kafka_install
+
+- name: Clean up temp extracted directory
+  ansible.builtin.file:
+    path: "/tmp/{{ kafka_extracted_dir }}"
+    state: absent
+  tags:
+    - install
+    - kafka_install

@@ -72,6 +72,16 @@
     - (_rabbitmq_effective_mode == "standalone") or (_rabbitmq_is_first_node)
     - rabbitmq_plugins_enabled | length > 0
 
+- name: Wait for RabbitMQ management UI to be ready (after plugins enabled)
+  ansible.builtin.wait_for:
+    host: "{{ rabbitmq_bind_address }}"
+    port: "{{ rabbitmq_management_port }}"
+    timeout: 60
+    state: started
+  when:
+    - rabbitmq_service_state == "started"
+    - "'rabbitmq_management' in rabbitmq_plugins_enabled"
+
 - name: Configure admin user and permissions (first node only)
   ansible.builtin.include_tasks: admin_setup.yml
   when:

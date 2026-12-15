@@ -1,0 +1,26 @@
+# d
+# ansible-playbook -i inventories/staging/hosts playbooks/kafka.yml --check --diff -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass
+---
+- name: Configure Apache Kafka (Single or Cluster with KRaft)
+  hosts: kafka
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify target hosts belong to a supported OS family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat', 'Suse']
+        fail_msg: "Unsupported OS family: {{ ansible_facts['os_family'] }}"
+        quiet: true
+      tags:
+        - always
+
+    - name: Display cluster group size
+      ansible.builtin.debug:
+        msg: "Kafka cluster group '{{ kafka_cluster_group }}' has {{ groups[kafka_cluster_group] | length }} node(s)"
+      tags:
+        - always
+
+  roles:
+    - role: kafka

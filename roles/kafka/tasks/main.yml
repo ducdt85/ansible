@@ -1,0 +1,51 @@
+# ============================================================
+# roles/kafka/tasks/main.yml — main task orchestration
+# ============================================================
+---
+- name: Kafka preflight checks and auto-configuration
+  ansible.builtin.import_tasks: preflight.yml
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Configure OS kernel parameters
+  ansible.builtin.import_tasks: sysctl.yml
+  tags:
+    - sysctl
+    - kafka_sysctl
+
+- name: Configure storage directories
+  ansible.builtin.import_tasks: storage.yml
+  tags:
+    - storage
+    - kafka_storage
+
+- name: Install Kafka and dependencies
+  ansible.builtin.import_tasks: install.yml
+  tags:
+    - install
+    - kafka_install
+
+- name: Generate KRaft cluster ID (after installation)
+  ansible.builtin.import_tasks: cluster_id.yml
+  tags:
+    - preflight
+    - kafka_preflight
+
+- name: Configure Kafka server.properties and systemd
+  ansible.builtin.import_tasks: configure.yml
+  tags:
+    - config
+    - kafka_config
+
+- name: Manage Kafka service
+  ansible.builtin.import_tasks: service.yml
+  tags:
+    - service
+    - kafka_service
+
+- name: Verify Kafka deployment
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+    - kafka_verify

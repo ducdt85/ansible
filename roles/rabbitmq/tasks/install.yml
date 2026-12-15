@@ -2,32 +2,9 @@
 # roles/rabbitmq/tasks/install.yml — package installation
 # ============================================================
 ---
-- name: Ensure RabbitMQ package repository (Debian/Ubuntu)
-  ansible.builtin.apt_repository:
-    repo: "deb https://dl.cloudsmith.io/public/rabbitmq/rabbitmq-erlang/deb/ubuntu {{ ansible_facts['distribution_release'] }} main"
-    state: present
-    filename: rabbitmq-erlang
-  when: ansible_facts['os_family'] == "Debian"
-
-- name: Ensure RabbitMQ package repository (Debian/Ubuntu) - rabbitmq
-  ansible.builtin.apt_repository:
-    repo: "deb https://dl.cloudsmith.io/public/rabbitmq/rabbitmq-server/deb/ubuntu {{ ansible_facts['distribution_release'] }} main"
-    state: present
-    filename: rabbitmq-server
-  when: ansible_facts['os_family'] == "Debian"
-
-- name: Add Cloudsmith GPG key (Debian/Ubuntu)
-  ansible.builtin.apt_key:
-    url: "https://dl.cloudsmith.io/public/rabbitmq/rabbitmq-erlang/gpg.E495BB49CC4BBE5B.key"
-    state: present
-  when: ansible_facts['os_family'] == "Debian"
-
-- name: Add Cloudsmith GPG key for rabbitmq-server (Debian/Ubuntu)
-  ansible.builtin.apt_key:
-    url: "https://dl.cloudsmith.io/public/rabbitmq/rabbitmq-server/gpg.9F4587F226208342.key"
-    state: present
-  when: ansible_facts['os_family'] == "Debian"
-
+# Use default OS repositories for Erlang and RabbitMQ (simpler, more reliable)
+# Cloudsmith repos require specific distro codenames that may not exist yet
 - name: Install Erlang and RabbitMQ via pkg_install dependency
   ansible.builtin.meta: flush_handlers
   # Actual installation handled by pkg_install role dependency
+  # Using OS default repositories for reliability

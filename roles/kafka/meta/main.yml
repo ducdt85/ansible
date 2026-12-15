@@ -1,0 +1,82 @@
+# ============================================================
+# roles/kafka/meta/main.yml — role dependencies & metadata
+# ============================================================
+---
+galaxy_info:
+  role_name: kafka
+  author: Platform Team
+  description: Apache Kafka KRaft/Cluster with systemd (cross-platform)
+  company: Example Corp
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - "22.04"
+        - "24.04"
+    - name: Debian
+      versions:
+        - "12"
+    - name: Rocky
+      versions:
+        - "9"
+    - name: AlmaLinux
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - "39"
+        - "40"
+    - name: openSUSE Leap
+      versions:
+        - "15.5"
+    - name: SLES
+      versions:
+        - "15"
+  galaxy_tags:
+    - kafka
+    - kraft
+    - messaging
+    - streaming
+    - cluster
+    - highavailability
+    - cross-platform
+
+dependencies:
+  # Install Java and dependencies
+  - role: pkg_install
+    vars:
+      pkg_install_list:
+        - openjdk-21-jdk-headless
+        - python3
+        - python3-psutil
+      pkg_install_debian:
+        - openjdk-21-jdk-headless
+        - python3
+        - python3-psutil
+      pkg_install_redhat:
+        - java-21-openjdk-headless
+        - python3
+        - python3-psutil
+      pkg_install_suse:
+        - java-21-openjdk-headless
+        - python3
+        - python3-psutil
+    tags:
+      - install
+      - kafka_install
+
+  # Configure firewall for Kafka ports
+  - role: firewall_base
+    vars:
+      firewall_base_ports:
+        - port: 9092
+          proto: tcp
+        - port: 9093
+          proto: tcp
+        - port: 9999
+          proto: tcp
+    when: kafka_firewall_ports | default([]) | length > 0
+    tags:
+      - firewall
+      - kafka_firewall
