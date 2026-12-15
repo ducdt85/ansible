@@ -3,12 +3,17 @@
 minio_user: minio-user
 minio_group: minio-user
 
-# Binary installation paths and official download URLs
+# Binary installation paths and official download URLs (GitHub releases)
 minio_bin_path: /usr/local/bin/minio
 minio_mc_bin_path: /usr/local/bin/mc
 minio_arch: "{{ 'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64' }}"
-minio_binary_url: "https://min.io{{ minio_arch }}/minio"
-minio_mc_url: "https://min.io{{ minio_arch }}/mc"
+
+# Pinned versions for reproducible deployments (update as needed)
+minio_version: "RELEASE.2025-09-07T16-13-09Z"
+mc_version: "RELEASE.2025-08-13T08-35-41Z"
+
+minio_binary_url: "https://github.com/minio/minio/releases/download/{{ minio_version }}/minio.linux-{{ minio_arch }}.{{ minio_version }}"
+minio_mc_url: "https://github.com/minio/mc/releases/download/{{ mc_version }}/mc.linux-{{ minio_arch }}.{{ mc_version }}"
 
 # Environment configuration and Prometheus metrics exposure
 minio_env_file: /etc/default/minio

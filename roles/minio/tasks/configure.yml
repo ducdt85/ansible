@@ -1,16 +1,24 @@
 ---
-# Download MinIO server and MinIO client (mc) binaries in a single loop
-- name: Download MinIO server and client binaries
+# Download MinIO server binary
+- name: Download MinIO server binary
   ansible.builtin.get_url:
-    url: "{{ item.url }}"
-    dest: "{{ item.dest }}"
-    checksum: "sha256:{{ item.url }}.sha256sum"
+    url: "{{ minio_binary_url }}"
+    dest: "{{ minio_bin_path }}"
     mode: "0755"
     owner: root
     group: root
-  loop:
-    - { url: "{{ minio_binary_url }}", dest: "{{ minio_bin_path }}" }
-    - { url: "{{ minio_mc_url }}", dest: "{{ minio_mc_bin_path }}" }
+    force: true
+  notify: Restart minio
+
+# Download MinIO client (mc) binary
+- name: Download MinIO client (mc) binary
+  ansible.builtin.get_url:
+    url: "{{ minio_mc_url }}"
+    dest: "{{ minio_mc_bin_path }}"
+    mode: "0755"
+    owner: root
+    group: root
+    force: true
   notify: Restart minio
 
 # Render MinIO environment configuration file from Jinja2 template
