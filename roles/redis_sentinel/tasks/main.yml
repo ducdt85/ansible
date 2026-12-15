@@ -2,26 +2,47 @@
 # roles/redis_sentinel/tasks/main.yml — main task orchestration
 # ============================================================
 ---
-- name: Configure Redis and Sentinel kernel parameters
+- name: Configure Redis kernel parameters
   ansible.builtin.import_tasks: sysctl.yml
   tags:
     - sysctl
-    - redis_sentinel_sysctl
+    - redis_sysctl
 
-- name: Configure Redis and Sentinel settings
+- name: Configure Redis settings
   ansible.builtin.import_tasks: configure.yml
   tags:
     - config
-    - redis_sentinel_config
+    - redis_config
+
+- name: Configure Sentinel settings (sentinel mode only)
+  ansible.builtin.import_tasks: configure_sentinel.yml
+  when: _redis_mode == "sentinel"
+  tags:
+    - config
+    - sentinel_config
 
 - name: Manage Redis service state
   ansible.builtin.import_tasks: service.yml
   tags:
     - service
-    - redis_sentinel_service
+    - redis_service
 
-- name: Verify Redis and Sentinel deployment
+- name: Manage Sentinel service state (sentinel mode only)
+  ansible.builtin.import_tasks: service_sentinel.yml
+  when: _redis_mode == "sentinel"
+  tags:
+    - service
+    - sentinel_service
+
+- name: Verify Redis deployment
   ansible.builtin.import_tasks: verify.yml
   tags:
     - verify
-    - redis_sentinel_verify
+    - redis_verify
+
+- name: Verify Sentinel deployment (sentinel mode only)
+  ansible.builtin.import_tasks: verify_sentinel.yml
+  when: _redis_mode == "sentinel"
+  tags:
+    - verify
+    - sentinel_verify

@@ -5,7 +5,7 @@
 galaxy_info:
   role_name: redis_sentinel
   author: Platform Team
-  description: Redis Master-Replica with Sentinel High Availability (cross-platform)
+  description: Redis Standalone or Master-Replica with Sentinel High Availability (cross-platform)
   company: Example Corp
   license: MIT
   min_ansible_version: "2.15"
@@ -39,37 +39,61 @@ galaxy_info:
     - highavailability
     - replication
     - failover
+    - standalone
     - cross-platform
 
 dependencies:
-  # Install Redis and Sentinel packages
+  # Install Redis packages (always)
   - role: pkg_install
     vars:
       pkg_install_list:
         - redis-server
-        - redis-sentinel
       pkg_install_debian:
         - redis-server
-        - redis-sentinel
       pkg_install_redhat:
         - redis
-        - redis-sentinel
       pkg_install_suse:
         - redis
-        - redis-sentinel
     tags:
       - install
-      - redis_sentinel_install
+      - redis_install
 
-  # Configure firewall for Redis (6379) and Sentinel (26379) ports
+  # Install Sentinel package (sentinel mode only)
+  - role: pkg_install
+    vars:
+      pkg_install_list:
+        - redis-sentinel
+      pkg_install_debian:
+        - redis-sentinel
+      pkg_install_redhat:
+        - redis-sentinel
+      pkg_install_suse:
+        - redis-sentinel
+    when: _redis_mode == "sentinel"
+    tags:
+      - install
+      - sentinel_install
+
+  # Configure firewall for Redis port (always)
   - role: firewall_base
     vars:
       firewall_base_ports:
         - port: 6379
           proto: tcp
-        - port: 26379
-          proto: tcp
     when: redis_sentinel_firewall_ports | default([]) | length > 0
     tags:
       - firewall
-      - redis_sentinel_firewall
+      - redis_firewall
+
+  # Configure firewall for Sentinel port (sentinel mode only)
+  - role: firewall_base
+    vars:
+      firewall_base_ports:
+        - port: 26379
+          proto: tcp
+    when:
+      - _redis_mode == "sentinel"
+      - redis_sentinel_firewall_ports | default([]) | length > 0
+    tags:
+      - firewall
+      - sentinel_firewall

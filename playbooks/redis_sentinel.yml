@@ -1,7 +1,8 @@
 # ansible-playbook -i inventories/staging/hosts playbooks/redis_sentinel.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass 2>&1
 # ansible-playbook -i inventories/staging/hosts playbooks/redis_sentinel.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass -t "config,verify"
+# ansible-playbook -i inventories/staging/hosts playbooks/redis_sentinel.yml --check --diff -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass
 ---
-- name: Configure Redis Master-Replica with Sentinel High Availability
+- name: Configure Redis (Standalone or Sentinel HA)
   hosts: redis_sentinel
   become: true
   gather_facts: true
@@ -16,10 +17,23 @@
       tags:
         - always
 
-    - name: Set master IP fact from first host in group
+    - name: Compute effective Redis mode (before dependencies)
+      ansible.builtin.set_fact:
+        _redis_mode: "{{ 'standalone' if (redis_mode == 'auto' and groups['redis_sentinel'] | length == 1) else (redis_mode if redis_mode in ['standalone', 'sentinel'] else 'sentinel') }}"
+      tags:
+        - always
+
+    - name: Set master IP fact from first host in group (sentinel mode)
       ansible.builtin.set_fact:
         redis_sentinel_master_ip: "{{ hostvars[groups['redis_sentinel'][0]]['ansible_host'] }}"
       run_once: true
+      when: _redis_mode == "sentinel"
+      tags:
+        - always
+
+    - name: Display effective Redis mode
+      ansible.builtin.debug:
+        msg: "Redis mode: {{ _redis_mode }} (group size: {{ groups['redis_sentinel'] | length }})"
       tags:
         - always
 

@@ -1,0 +1,76 @@
+# ============================================================
+# roles/redis_sentinel/tasks/verify_sentinel.yml — Sentinel verification (sentinel mode only)
+# ============================================================
+---
+- name: Verify Sentinel is responding to PING
+  ansible.builtin.command: >
+    {{ redis_cli_bin_path }}
+    -h {{ redis_bind_address }}
+    -p {{ redis_sentinel_port }}
+    {% if redis_sentinel_auth_pass %}-a {{ redis_sentinel_auth_pass }}{% endif %}
+    ping
+  register: _sentinel_ping
+  changed_when: false
+  failed_when: "'PONG' not in _sentinel_ping.stdout"
+  tags:
+    - verify
+    - sentinel_verify
+
+- name: Verify Sentinel master monitoring
+  ansible.builtin.command: >
+    {{ redis_cli_bin_path }}
+    -h {{ redis_bind_address }}
+    -p {{ redis_sentinel_port }}
+    {% if redis_sentinel_auth_pass %}-a {{ redis_sentinel_auth_pass }}{% endif %}
+    sentinel masters
+  register: _sentinel_masters
+  changed_when: false
+  failed_when: false
+  tags:
+    - verify
+    - sentinel_verify
+
+- name: Display Sentinel masters info
+  ansible.builtin.debug:
+    msg: |
+      Sentinel Masters for {{ inventory_hostname }}:
+      {{ _sentinel_masters.stdout }}
+  when: _sentinel_masters.stdout is defined
+  tags:
+    - verify
+    - sentinel_verify
+
+- name: Verify Sentinel knows about replicas
+  ansible.builtin.command: >
+    {{ redis_cli_bin_path }}
+    -h {{ redis_bind_address }}
+    -p {{ redis_sentinel_port }}
+    {% if redis_sentinel_auth_pass %}-a {{ redis_sentinel_auth_pass }}{% endif %}
+    sentinel replicas {{ redis_sentinel_monitor_name }}
+  register: _sentinel_replicas
+  changed_when: false
+  failed_when: false
+  tags:
+    - verify
+    - sentinel_verify
+
+- name: Display Sentinel replicas info
+  ansible.builtin.debug:
+    msg: |
+      Sentinel Replicas for {{ redis_sentinel_monitor_name }} on {{ inventory_hostname }}:
+      {{ _sentinel_replicas.stdout }}
+  when: _sentinel_replicas.stdout is defined
+  tags:
+    - verify
+    - sentinel_verify
+
+- name: Assert quorum is met
+  ansible.builtin.assert:
+    that:
+      - _sentinel_masters.stdout is defined
+      - "'{{ redis_sentinel_monitor_name }}' in _sentinel_masters.stdout"
+    fail_msg: "Sentinel quorum not met for master '{{ redis_sentinel_monitor_name }}'"
+    quiet: true
+  tags:
+    - verify
+    - sentinel_verify

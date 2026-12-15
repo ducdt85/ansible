@@ -1,5 +1,5 @@
 # ============================================================
-# roles/redis_sentinel/tasks/configure.yml — Redis & Sentinel config
+# roles/redis_sentinel/tasks/configure.yml — Redis config (always runs)
 # ============================================================
 ---
 - name: Ensure Redis configuration directory exists
@@ -18,14 +18,6 @@
     group: redis
     mode: "0755"
 
-- name: Ensure Sentinel log directory exists
-  ansible.builtin.file:
-    path: "{{ redis_sentinel_logfile | dirname }}"
-    state: directory
-    owner: redis
-    group: redis
-    mode: "0755"
-
 - name: Deploy Redis configuration
   ansible.builtin.template:
     src: redis.conf.j2
@@ -38,26 +30,3 @@
   tags:
     - config
     - redis_config
-
-- name: Deploy Sentinel configuration
-  ansible.builtin.template:
-    src: sentinel.conf.j2
-    dest: "{{ redis_sentinel_config_path }}"
-    owner: redis
-    group: redis
-    mode: "0640"
-    validate: "{{ redis_sentinel_bin_path }} --test-conf %s"
-  notify: Restart redis-sentinel
-  tags:
-    - config
-    - sentinel_config
-
-- name: Ensure Sentinel config is writable by redis user (for auto-updates)
-  ansible.builtin.file:
-    path: "{{ redis_sentinel_config_path }}"
-    owner: redis
-    group: redis
-    mode: "0644"
-  tags:
-    - config
-    - sentinel_config
