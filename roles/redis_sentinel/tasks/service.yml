@@ -1,0 +1,45 @@
+# ============================================================
+# roles/redis_sentinel/tasks/service.yml — service management
+# ============================================================
+---
+- name: Ensure Redis service is started and enabled
+  ansible.builtin.systemd:
+    name: "{{ redis_service_name }}"
+    state: "{{ redis_service_state }}"
+    enabled: "{{ redis_service_enabled }}"
+    daemon_reload: true
+  tags:
+    - service
+    - redis_service
+
+- name: Ensure Redis Sentinel service is started and enabled
+  ansible.builtin.systemd:
+    name: "{{ redis_sentinel_service_name }}"
+    state: "{{ redis_sentinel_service_state }}"
+    enabled: "{{ redis_sentinel_service_enabled }}"
+    daemon_reload: true
+  tags:
+    - service
+    - sentinel_service
+
+- name: Wait for Redis to be ready
+  ansible.builtin.wait_for:
+    host: "{{ redis_bind_address }}"
+    port: "{{ redis_port }}"
+    timeout: 30
+    state: started
+  when: redis_service_state == "started"
+  tags:
+    - service
+    - redis_service
+
+- name: Wait for Redis Sentinel to be ready
+  ansible.builtin.wait_for:
+    host: "{{ redis_bind_address }}"
+    port: "{{ redis_sentinel_port }}"
+    timeout: 30
+    state: started
+  when: redis_sentinel_service_state == "started"
+  tags:
+    - service
+    - sentinel_service

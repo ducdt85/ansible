@@ -1,0 +1,5 @@
+---
+# Redis Master Node
+redis_replica_of: ""                    # Empty = this is MASTER
+# Higher priority for master (not used for master but good practice)
+redis_replica_priority: 100

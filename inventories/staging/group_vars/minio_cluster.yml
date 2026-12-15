@@ -1,6 +1,8 @@
 ---
-# Distributed cluster volume expansion syntax
-minio_volumes: "http://minio-0{1...2}:9000/mnt/disk{1...2}"
+# Distributed cluster volumes - explicit list for proper disk mapping
+# minio-01 has /mnt/disk1 and /mnt/disk2
+# minio-02 has /mnt/disk3 and /mnt/disk4
+minio_volumes: "http://minio-01:9000/mnt/disk1 http://minio-01:9000/mnt/disk2 http://minio-02:9000/mnt/disk3 http://minio-02:9000/mnt/disk4"
 
 # Root credentials (recommend encrypting via ansible-vault in production)
 minio_root_user: "admin"

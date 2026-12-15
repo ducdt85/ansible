@@ -1,0 +1,73 @@
+# ============================================================
+# roles/redis_sentinel/defaults/main.yml — default variables
+# ============================================================
+---
+# Service & file paths
+redis_service_name: redis-server
+redis_sentinel_service_name: redis-sentinel
+redis_config_path: /etc/redis/redis.conf
+redis_sentinel_config_path: /etc/redis/sentinel.conf
+redis_bin_path: /usr/bin/redis-server
+redis_sentinel_bin_path: /usr/bin/redis-sentinel
+redis_cli_bin_path: /usr/bin/redis-cli
+
+# Service state
+redis_service_state: started
+redis_service_enabled: true
+redis_sentinel_service_state: started
+redis_sentinel_service_enabled: true
+
+# Network
+redis_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+redis_port: 6379
+redis_sentinel_port: 26379
+
+# Authentication (override in group_vars, store real password in vault)
+redis_requirepass: "{{ vault_redis_password | default('') }}"
+redis_masterauth: "{{ vault_redis_password | default('') }}"
+redis_sentinel_auth_pass: "{{ vault_redis_password | default('') }}"
+
+# Master/Replica settings
+redis_replica_of: ""                    # Set to "MASTER_IP 6379" on replicas
+redis_replica_read_only: "yes"
+redis_replica_priority: 100
+
+# Sentinel settings
+redis_sentinel_monitor_name: "mymaster"
+redis_sentinel_quorum: 2                # Minimum sentinels to agree on failover
+redis_sentinel_down_after: 5000         # Milliseconds before master considered down
+redis_sentinel_failover_timeout: 60000  # Milliseconds before failover timeout
+redis_sentinel_parallel_syncs: 1        # Replicas to sync in parallel during failover
+redis_sentinel_auth_enabled: true       # Enable auth for sentinel connections
+
+# Persistence
+redis_save: ""                          # Empty = disable RDB, or "900 1 300 10 60 10000"
+redis_appendonly: "no"                  # AOF persistence
+
+# Memory & performance
+redis_maxmemory: ""                     # Empty = no limit, or "256mb"
+redis_maxmemory_policy: "allkeys-lru"
+
+# Kernel tuning
+redis_sysctl_somaxconn: 65535
+redis_sysctl_overcommit_memory: 1
+redis_sysctl_thp_enabled: "never"
+
+# Log settings
+redis_loglevel: "notice"
+redis_logfile: "/var/log/redis/redis-server.log"
+redis_sentinel_logfile: "/var/log/redis/sentinel.log"
+
+# Sentinel managed flags (auto-updated by sentinel, don't change manually)
+# These are tracked in sentinel.conf and should not be manually edited
+_redis_sentinel_managed_keys:
+  - "sentinel monitor"
+  - "sentinel auth-pass"
+  - "sentinel down-after-milliseconds"
+  - "sentinel failover-timeout"
+  - "sentinel parallel-syncs"
+  - "sentinel config-epoch"
+  - "sentinel leader-epoch"
+  - "sentinel known-replica"
+  - "sentinel known-sentinel"
+  - "sentinel current-epoch"

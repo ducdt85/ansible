@@ -1,0 +1,23 @@
+# ============================================================
+# roles/redis_sentinel/handlers/main.yml — role handlers
+# ============================================================
+---
+- name: Restart redis
+  ansible.builtin.service:
+    name: "{{ redis_service_name }}"
+    state: restarted
+
+- name: Restart redis-sentinel
+  ansible.builtin.service:
+    name: "{{ redis_sentinel_service_name }}"
+    state: restarted
+
+- name: Reload redis
+  ansible.builtin.service:
+    name: "{{ redis_service_name }}"
+    state: reloaded
+
+- name: Reload redis-sentinel
+  ansible.builtin.service:
+    name: "{{ redis_sentinel_service_name }}"
+    state: reloaded

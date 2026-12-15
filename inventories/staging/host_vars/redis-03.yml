@@ -1,0 +1,5 @@
+---
+# Redis Replica Node 2
+redis_replica_of: "192.168.56.21 6379"  # Points to redis-01 (master)
+redis_replica_read_only: "yes"
+redis_replica_priority: 100

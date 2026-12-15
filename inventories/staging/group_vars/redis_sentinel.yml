@@ -1,0 +1,62 @@
+# ============================================================
+# inventories/staging/group_vars/redis_sentinel.yml
+# Redis Sentinel High Availability Configuration
+# ============================================================
+---
+# ------------------------------------------------------------
+# Redis Network & Authentication
+# ------------------------------------------------------------
+# Bind to internal interface (override per host if needed)
+# redis_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+
+# Redis ports
+redis_port: 6379
+redis_sentinel_port: 26379
+
+# Authentication (stored in vault)
+# vault_redis_password: "StrongRedisPassword123!"
+redis_requirepass: "{{ vault_redis_password | default('') }}"
+redis_masterauth: "{{ vault_redis_password | default('') }}"
+redis_sentinel_auth_pass: "{{ vault_redis_password | default('') }}"
+
+# ------------------------------------------------------------
+# Sentinel Configuration
+# ------------------------------------------------------------
+redis_sentinel_monitor_name: "mymaster"
+redis_sentinel_quorum: 2                # Need 2 out of 3 sentinels for quorum
+redis_sentinel_down_after: 5000         # 5 seconds before master down
+redis_sentinel_failover_timeout: 60000  # 60 seconds failover timeout
+redis_sentinel_parallel_syncs: 1        # Sync 1 replica at a time
+redis_sentinel_auth_enabled: true
+
+# ------------------------------------------------------------
+# Persistence & Memory
+# ------------------------------------------------------------
+# RDB: save every 900 sec if 1 change, 300 sec if 10 changes, 60 sec if 10000 changes
+redis_save: "900 1 300 10 60 10000"
+redis_appendonly: "yes"                 # Enable AOF for durability
+
+# Memory limit (adjust based on available RAM)
+# redis_maxmemory: "512mb"
+redis_maxmemory_policy: "allkeys-lru"
+
+# ------------------------------------------------------------
+# Kernel Tuning
+# ------------------------------------------------------------
+redis_sysctl_somaxconn: 65535
+redis_sysctl_overcommit_memory: 1
+redis_sysctl_thp_enabled: "never"
+
+# ------------------------------------------------------------
+# Logging
+# ------------------------------------------------------------
+redis_loglevel: "notice"
+
+# ------------------------------------------------------------
+# Firewall
+# ------------------------------------------------------------
+redis_sentinel_firewall_ports:
+  - port: 6379
+    proto: tcp
+  - port: 26379
+    proto: tcp

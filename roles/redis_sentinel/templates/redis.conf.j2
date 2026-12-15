@@ -1,0 +1,92 @@
+# {{ ansible_managed }}
+# Redis Configuration - Managed by Ansible
+# DO NOT EDIT DIRECTLY - changes will be overwritten
+
+# Network
+bind {{ redis_bind_address }} 127.0.0.1
+port {{ redis_port }}
+timeout 0
+tcp-keepalive 300
+
+# General
+daemonize yes
+supervised systemd
+pidfile /var/run/redis/redis-server.pid
+loglevel {{ redis_loglevel }}
+logfile {{ redis_logfile }}
+databases 16
+
+# Authentication
+{% if redis_requirepass %}
+requirepass {{ redis_requirepass }}
+{% endif %}
+
+# Replication
+{% if redis_replica_of %}
+replicaof {{ redis_replica_of }}
+replica-read-only {{ redis_replica_read_only }}
+{% if redis_masterauth %}
+masterauth {{ redis_masterauth }}
+{% endif %}
+replica-priority {{ redis_replica_priority }}
+{% else %}
+# This node is a MASTER (no replicaof directive)
+{% endif %}
+
+# Persistence
+{% if redis_save %}
+save {{ redis_save }}
+{% else %}
+# RDB persistence disabled
+save ""
+{% endif %}
+
+appendonly {{ redis_appendonly }}
+{% if redis_appendonly == "yes" %}
+appendfilename "appendonly.aof"
+appendfsync everysec
+no-appendfsync-on-rewrite no
+auto-aof-rewrite-percentage 100
+auto-aof-rewrite-min-size 64mb
+{% endif %}
+
+# Memory Management
+{% if redis_maxmemory %}
+maxmemory {{ redis_maxmemory }}
+maxmemory-policy {{ redis_maxmemory_policy }}
+{% endif %}
+
+# Lazy freeing
+lazyfree-lazy-eviction no
+lazyfree-lazy-expire no
+lazyfree-lazy-server-del no
+replica-lazy-flush no
+
+# Clients
+maxclients 10000
+
+# Security
+protected-mode yes
+
+# Modules (load if needed)
+# loadmodule /path/to/module.so
+
+# Slow log
+slowlog-log-slower-than 10000
+slowlog-max-len 128
+
+# Latency monitoring
+latency-monitor-threshold 0
+
+# Event notification
+# notify-keyspace-events ""
+
+# Advanced
+activerehashing yes
+client-output-buffer-limit normal 0 0 0
+client-output-buffer-limit replica 256mb 64mb 60
+client-output-buffer-limit pubsub 32mb 8mb 60
+hz 10
+dynamic-hz yes
+aof-rewrite-incremental-fsync yes
+rdb-save-incremental-fsync yes

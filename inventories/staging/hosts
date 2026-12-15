@@ -17,6 +17,7 @@ all:
         proxies:
         loadbalancers:
         minio_cluster:
+        redis_sentinel:
 
     # --------------------------------------------------------
     # Kubernetes Cluster
@@ -74,4 +75,16 @@ all:
         minio-01:
           ansible_host: 192.168.56.22
         minio-02:
+          ansible_host: 192.168.56.23
+
+    # --------------------------------------------------------
+    # Redis Sentinel Cluster
+    # --------------------------------------------------------
+    redis_sentinel:
+      hosts:
+        redis-01:
+          ansible_host: 192.168.56.21
+        redis-02:
+          ansible_host: 192.168.56.22
+        redis-03:
           ansible_host: 192.168.56.23 

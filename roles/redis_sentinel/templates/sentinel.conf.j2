@@ -1,0 +1,48 @@
+# {{ ansible_managed }}
+# Redis Sentinel Configuration - Managed by Ansible
+# DO NOT EDIT DIRECTLY - changes will be overwritten
+# NOTE: Sentinel auto-updates this file during failover events.
+# Ansible manages the initial configuration only.
+
+# Network
+bind {{ redis_bind_address }} 127.0.0.1
+port {{ redis_sentinel_port }}
+timeout 0
+tcp-keepalive 300
+
+# General
+daemonize yes
+supervised systemd
+pidfile /var/run/redis/redis-sentinel.pid
+loglevel {{ redis_loglevel }}
+logfile {{ redis_sentinel_logfile }}
+
+# Sentinel monitor configuration
+sentinel monitor {{ redis_sentinel_monitor_name }} {{ redis_sentinel_master_ip | default(redis_bind_address) }} {{ redis_port }} {{ redis_sentinel_quorum }}
+
+# Authentication for master
+{% if redis_sentinel_auth_enabled | default(true) and redis_sentinel_auth_pass %}
+sentinel auth-pass {{ redis_sentinel_monitor_name }} {{ redis_sentinel_auth_pass }}
+{% endif %}
+
+# Sentinel timing
+sentinel down-after-milliseconds {{ redis_sentinel_monitor_name }} {{ redis_sentinel_down_after }}
+sentinel failover-timeout {{ redis_sentinel_monitor_name }} {{ redis_sentinel_failover_timeout }}
+sentinel parallel-syncs {{ redis_sentinel_monitor_name }} {{ redis_sentinel_parallel_syncs }}
+
+# Notification scripts (optional)
+# sentinel notification-script {{ redis_sentinel_monitor_name }} /path/to/script
+# sentinel client-reconfig-script {{ redis_sentinel_monitor_name }} /path/to/script
+
+# Protected mode
+protected-mode yes
+
+# Deny scripts (security)
+# sentinel deny-scripts-reconfig yes
+
+# Announce IP/port (for Docker/NAT environments)
+# sentinel announce-ip {{ redis_bind_address }}
+# sentinel announce-port {{ redis_sentinel_port }}
+
+# Resolve hostnames (if using hostnames instead of IPs)
+# sentinel resolve-hostnames yes
