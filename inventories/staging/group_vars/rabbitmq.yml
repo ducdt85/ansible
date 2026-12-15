@@ -1,0 +1,105 @@
+# ============================================================
+# inventories/staging/group_vars/rabbitmq.yml
+# RabbitMQ Cluster Configuration
+# ============================================================
+---
+# ------------------------------------------------------------
+# Operating Mode
+# ------------------------------------------------------------
+rabbitmq_mode: "auto"              # auto | standalone | cluster
+rabbitmq_cluster_group: "rabbitmq" # inventory group name for cluster detection
+
+# ------------------------------------------------------------
+# Network & Ports
+# ------------------------------------------------------------
+rabbitmq_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+rabbitmq_port: 5672
+rabbitmq_management_port: 15672
+rabbitmq_epmd_port: 4369
+
+# ------------------------------------------------------------
+# Erlang Cookie (CRITICAL: identical across all cluster nodes)
+# Store in vault: vault_rabbitmq_erlang_cookie
+# ------------------------------------------------------------
+rabbitmq_erlang_cookie: "{{ vault_rabbitmq_erlang_cookie | default('CHANGE_ME_IN_PRODUCTION') }}"
+
+# ------------------------------------------------------------
+# Authentication
+# ------------------------------------------------------------
+rabbitmq_admin_user: "admin"
+rabbitmq_admin_pass: "{{ vault_rabbitmq_admin_pass | default('CHANGE_ME_IN_PRODUCTION') }}"
+rabbitmq_admin_tags: "administrator"
+rabbitmq_delete_guest_user: true
+
+# ------------------------------------------------------------
+# Vhost & Permissions
+# ------------------------------------------------------------
+rabbitmq_vhost: "/"
+rabbitmq_vhost_permissions: ".* .* .*"
+
+# ------------------------------------------------------------
+# Memory & Disk Alarms
+# ------------------------------------------------------------
+rabbitmq_vm_memory_high_watermark: "0.4"
+rabbitmq_disk_free_limit: "2GB"
+
+# ------------------------------------------------------------
+# Logging
+# ------------------------------------------------------------
+rabbitmq_log_base: /var/log/rabbitmq
+rabbitmq_log_level: "info"
+rabbitmq_log_rotation: "daily"
+rabbitmq_log_rotation_keep: 7
+rabbitmq_log_rotation_compress: true
+
+# ------------------------------------------------------------
+# Cluster Settings
+# ------------------------------------------------------------
+rabbitmq_cluster_name: "rabbitmq"
+rabbitmq_cluster_formation: "classic_config"
+rabbitmq_quorum_queues: true
+rabbitmq_publisher_confirms: true
+
+# ------------------------------------------------------------
+# Plugins
+# ------------------------------------------------------------
+rabbitmq_plugins_enabled:
+  - rabbitmq_management
+  - rabbitmq_management_agent
+  - rabbitmq_prometheus
+  - rabbitmq_shovel
+  - rabbitmq_shovel_management
+
+# ------------------------------------------------------------
+# Kernel Tuning
+# ------------------------------------------------------------
+rabbitmq_sysctl_somaxconn: 65535
+rabbitmq_sysctl_max_syn_backlog: 65535
+rabbitmq_sysctl_fs_file_max: 655360
+
+# ------------------------------------------------------------
+# Firewall
+# ------------------------------------------------------------
+rabbitmq_firewall_ports:
+  - port: 5672
+    proto: tcp
+  - port: 15672
+    proto: tcp
+  - port: 4369
+    proto: tcp
+  - port: 25672
+    proto: tcp
+  - port: 25673
+    proto: tcp
+  - port: 25674
+    proto: tcp
+  - port: 25675
+    proto: tcp
+  - port: 25676
+    proto: tcp
+  - port: 25677
+    proto: tcp
+  - port: 25678
+    proto: tcp
+  - port: 25679
+    proto: tcp

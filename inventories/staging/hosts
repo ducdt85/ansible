@@ -18,6 +18,7 @@ all:
         loadbalancers:
         minio_cluster:
         redis_sentinel:
+        rabbitmq:
 
     # --------------------------------------------------------
     # Kubernetes Cluster
@@ -87,4 +88,16 @@ all:
         redis-02:
           ansible_host: 192.168.56.22
         redis-03:
+          ansible_host: 192.168.56.23
+
+    # --------------------------------------------------------
+    # RabbitMQ Cluster
+    # --------------------------------------------------------
+    rabbitmq:
+      hosts:
+        rabbitmq-01:
+          ansible_host: 192.168.56.21
+        rabbitmq-02:
+          ansible_host: 192.168.56.22
+        rabbitmq-03:
           ansible_host: 192.168.56.23 

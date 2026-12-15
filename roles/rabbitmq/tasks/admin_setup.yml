@@ -1,0 +1,42 @@
+# ============================================================
+# roles/rabbitmq/tasks/admin_setup.yml — admin user, vhost, permissions
+# ============================================================
+---
+- name: Delete default guest user
+  ansible.builtin.command: "{{ rabbitmq_bin_path }} delete_user {{ rabbitmq_default_user }}"
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+  failed_when: false
+  when: rabbitmq_delete_guest_user | default(true) | bool
+
+- name: Add admin user
+  ansible.builtin.command: >
+    {{ rabbitmq_bin_path }} add_user {{ rabbitmq_admin_user }} {{ rabbitmq_admin_pass }}
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+  failed_when: false
+
+- name: Set admin user tags
+  ansible.builtin.command: >
+    {{ rabbitmq_bin_path }} set_user_tags {{ rabbitmq_admin_user }} {{ rabbitmq_admin_tags }}
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+
+- name: Add vhost if not default
+  ansible.builtin.command: >
+    {{ rabbitmq_bin_path }} add_vhost {{ rabbitmq_vhost }}
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+  failed_when: false
+  when: rabbitmq_vhost != "/"
+
+- name: Set permissions for admin user on vhost
+  ansible.builtin.command: >
+    {{ rabbitmq_bin_path }} set_permissions -p {{ rabbitmq_vhost }} {{ rabbitmq_admin_user }} {{ rabbitmq_vhost_permissions }}
+  become: true
+  become_user: rabbitmq
+  changed_when: true

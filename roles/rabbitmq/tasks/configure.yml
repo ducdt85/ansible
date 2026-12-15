@@ -1,0 +1,55 @@
+# ============================================================
+# roles/rabbitmq/tasks/configure.yml — RabbitMQ standalone configuration
+# ============================================================
+---
+- name: Ensure RabbitMQ config directory exists
+  ansible.builtin.file:
+    path: "{{ rabbitmq_config_path | dirname }}"
+    state: directory
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0755"
+
+- name: Ensure RabbitMQ log directory exists
+  ansible.builtin.file:
+    path: "{{ rabbitmq_log_base }}"
+    state: directory
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0755"
+
+- name: Ensure RabbitMQ mnesia directory exists
+  ansible.builtin.file:
+    path: /var/lib/rabbitmq/mnesia
+    state: directory
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0755"
+
+- name: Deploy Erlang cookie (must be identical across cluster)
+  ansible.builtin.copy:
+    dest: "{{ rabbitmq_erlang_cookie_path }}"
+    content: "{{ rabbitmq_erlang_cookie }}"
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0400"
+  notify: Restart rabbitmq
+  when: _rabbitmq_effective_mode == "cluster" or _rabbitmq_is_first_node
+
+- name: Deploy RabbitMQ main configuration
+  ansible.builtin.template:
+    src: rabbitmq.conf.j2
+    dest: "{{ rabbitmq_config_path }}"
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0644"
+  notify: Restart rabbitmq
+
+- name: Deploy RabbitMQ advanced configuration
+  ansible.builtin.template:
+    src: advanced.config.j2
+    dest: "{{ rabbitmq_advanced_config_path }}"
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0644"
+  notify: Restart rabbitmq

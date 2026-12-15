@@ -1,0 +1,87 @@
+# ============================================================
+# roles/rabbitmq/defaults/main.yml — default variables
+# ============================================================
+---
+# Operating mode: "standalone" | "cluster" | "auto"
+# - "standalone": Single RabbitMQ node
+# - "cluster": RabbitMQ cluster (quorum queues, HA)
+# - "auto": Detect based on group size (1=standalone, 2+=cluster)
+rabbitmq_mode: "auto"
+
+# Inventory group name for cluster detection
+rabbitmq_cluster_group: "rabbitmq"
+
+# Service & file paths
+rabbitmq_service_name: rabbitmq-server
+rabbitmq_config_path: /etc/rabbitmq/rabbitmq.conf
+rabbitmq_advanced_config_path: /etc/rabbitmq/advanced.config
+rabbitmq_erlang_cookie_path: /var/lib/rabbitmq/.erlang.cookie
+rabbitmq_bin_path: /usr/sbin/rabbitmqctl
+rabbitmq_plugins_bin_path: /usr/sbin/rabbitmq-plugins
+
+# Service state
+rabbitmq_service_state: started
+rabbitmq_service_enabled: true
+
+# Network
+rabbitmq_bind_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+rabbitmq_port: 5672
+rabbitmq_management_port: 15672
+rabbitmq_epmd_port: 4369
+rabbitmq_dist_port_range: "25672-25679"
+
+# Cluster settings
+rabbitmq_cluster_name: "rabbitmq"
+rabbitmq_cluster_formation: "classic_config"  # classic_config | peer_discovery_* | aws | k8s | etcd | consul
+rabbitmq_cluster_nodes: []                    # Auto-populated from inventory
+
+# Erlang cookie (CRITICAL: must be identical across all cluster nodes)
+# Store in vault for production: vault_rabbitmq_erlang_cookie
+rabbitmq_erlang_cookie: "{{ vault_rabbitmq_erlang_cookie | default('CHANGE_ME_IN_PRODUCTION') }}"
+
+# Authentication
+rabbitmq_default_user: "guest"
+rabbitmq_default_pass: "guest"
+rabbitmq_delete_guest_user: true
+
+# Admin user (created on first node)
+rabbitmq_admin_user: "admin"
+rabbitmq_admin_pass: "{{ vault_rabbitmq_admin_pass | default('CHANGE_ME_IN_PRODUCTION') }}"
+rabbitmq_admin_tags: "administrator"
+
+# Vhost
+rabbitmq_vhost: "/"
+rabbitmq_vhost_permissions: ".* .* .*"
+
+# Memory & disk alarms
+rabbitmq_vm_memory_high_watermark: "0.4"  # 40% of RAM
+rabbitmq_disk_free_limit: "2GB"
+
+# Logging
+rabbitmq_log_base: /var/log/rabbitmq
+rabbitmq_log_level: "info"
+rabbitmq_log_rotation: "daily"
+rabbitmq_log_rotation_keep: 7
+rabbitmq_log_rotation_compress: true
+
+# Kernel tuning
+rabbitmq_sysctl_somaxconn: 65535
+rabbitmq_sysctl_max_syn_backlog: 65535
+rabbitmq_sysctl_fs_file_max: 655360
+
+# Plugins
+rabbitmq_plugins_enabled:
+  - rabbitmq_management
+  - rabbitmq_management_agent
+  - rabbitmq_prometheus
+  - rabbitmq_shovel
+  - rabbitmq_shovel_management
+
+# Features
+rabbitmq_quorum_queues: true
+rabbitmq_publisher_confirms: true
+
+# Internal computed variables (populated in playbook pre_tasks)
+_rabbitmq_effective_mode: ""
+_rabbitmq_is_first_node: false
+_rabbitmq_cluster_hosts: []

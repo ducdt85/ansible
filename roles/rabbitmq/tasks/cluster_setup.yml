@@ -1,0 +1,78 @@
+# ============================================================
+# roles/rabbitmq/tasks/cluster_setup.yml — cluster join & plugin setup
+# ============================================================
+---
+- name: Wait for RabbitMQ to fully start before clustering
+  ansible.builtin.wait_for:
+    host: "{{ rabbitmq_bind_address }}"
+    port: "{{ rabbitmq_port }}"
+    timeout: 120
+    state: started
+  when: _rabbitmq_effective_mode == "cluster"
+
+- name: Stop RabbitMQ app on non-first nodes to join cluster
+  ansible.builtin.command: "{{ rabbitmq_bin_path }} stop_app"
+  become: true
+  become_user: rabbitmq
+  changed_when: false
+  failed_when: false
+  when:
+    - _rabbitmq_effective_mode == "cluster"
+    - not _rabbitmq_is_first_node
+
+- name: Reset RabbitMQ on non-first nodes
+  ansible.builtin.command: "{{ rabbitmq_bin_path }} reset"
+  become: true
+  become_user: rabbitmq
+  changed_when: false
+  failed_when: false
+  when:
+    - _rabbitmq_effective_mode == "cluster"
+    - not _rabbitmq_is_first_node
+
+- name: Join cluster on non-first nodes
+  ansible.builtin.command: >
+    {{ rabbitmq_bin_path }} join_cluster rabbit@{{ _rabbitmq_cluster_hosts[0] }}
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+  when:
+    - _rabbitmq_effective_mode == "cluster"
+    - not _rabbitmq_is_first_node
+
+- name: Start RabbitMQ app on non-first nodes
+  ansible.builtin.command: "{{ rabbitmq_bin_path }} start_app"
+  become: true
+  become_user: rabbitmq
+  changed_when: false
+  failed_when: false
+  when:
+    - _rabbitmq_effective_mode == "cluster"
+    - not _rabbitmq_is_first_node
+
+- name: Enable RabbitMQ plugins on all nodes
+  ansible.builtin.command: >
+    {{ rabbitmq_plugins_bin_path }} enable {{ item }}
+  loop: "{{ rabbitmq_plugins_enabled }}"
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+  when:
+    - _rabbitmq_effective_mode == "cluster"
+    - rabbitmq_plugins_enabled | length > 0
+
+- name: Enable RabbitMQ plugins on first node (or standalone)
+  ansible.builtin.command: >
+    {{ rabbitmq_plugins_bin_path }} enable {{ item }}
+  loop: "{{ rabbitmq_plugins_enabled }}"
+  become: true
+  become_user: rabbitmq
+  changed_when: true
+  when:
+    - (_rabbitmq_effective_mode == "standalone") or (_rabbitmq_is_first_node)
+    - rabbitmq_plugins_enabled | length > 0
+
+- name: Configure admin user and permissions (first node only)
+  ansible.builtin.include_tasks: admin_setup.yml
+  when:
+    - (_rabbitmq_effective_mode == "standalone") or (_rabbitmq_is_first_node)

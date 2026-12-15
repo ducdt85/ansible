@@ -1,0 +1,48 @@
+# ============================================================
+# roles/rabbitmq/tasks/main.yml — main task orchestration
+# ============================================================
+---
+- name: RabbitMQ preflight checks and system tuning
+  ansible.builtin.import_tasks: preflight.yml
+  tags:
+    - preflight
+    - rabbitmq_preflight
+
+- name: Install RabbitMQ packages
+  ansible.builtin.import_tasks: install.yml
+  tags:
+    - install
+    - rabbitmq_install
+
+- name: Configure RabbitMQ standalone settings
+  ansible.builtin.import_tasks: configure.yml
+  tags:
+    - config
+    - rabbitmq_config
+
+- name: Configure RabbitMQ cluster settings (cluster mode only)
+  ansible.builtin.import_tasks: cluster.yml
+  when: _rabbitmq_effective_mode == "cluster"
+  tags:
+    - config
+    - cluster
+    - rabbitmq_cluster
+
+- name: Manage RabbitMQ service
+  ansible.builtin.import_tasks: service.yml
+  tags:
+    - service
+    - rabbitmq_service
+
+- name: Configure cluster and enable plugins (cluster mode only)
+  ansible.builtin.import_tasks: cluster_setup.yml
+  when: _rabbitmq_effective_mode == "cluster"
+  tags:
+    - cluster
+    - rabbitmq_cluster_setup
+
+- name: Verify RabbitMQ deployment
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+    - rabbitmq_verify

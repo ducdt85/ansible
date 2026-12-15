@@ -1,0 +1,51 @@
+# ============================================================
+# roles/rabbitmq/tasks/preflight.yml — preflight checks & kernel tuning
+# ============================================================
+---
+- name: Ensure hostname resolves to local IP (required for clustering)
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^{{ ansible_facts["default_ipv4"]["address"] }}\s'
+    line: "{{ ansible_facts['default_ipv4']['address'] }} {{ inventory_hostname }} {{ inventory_hostname_short }}"
+    state: present
+  when: _rabbitmq_effective_mode == "cluster"
+
+- name: Set net.core.somaxconn for high connection backlog
+  ansible.posix.sysctl:
+    name: net.core.somaxconn
+    value: "{{ rabbitmq_sysctl_somaxconn }}"
+    state: present
+    reload: true
+  when: rabbitmq_sysctl_somaxconn | default(0) | int > 0
+
+- name: Set net.core.netdev_max_backlog
+  ansible.posix.sysctl:
+    name: net.core.netdev_max_backlog
+    value: "{{ rabbitmq_sysctl_max_syn_backlog }}"
+    state: present
+    reload: true
+  when: rabbitmq_sysctl_max_syn_backlog | default(0) | int > 0
+
+- name: Set fs.file-max for high file descriptor limits
+  ansible.posix.sysctl:
+    name: fs.file-max
+    value: "{{ rabbitmq_sysctl_fs_file_max }}"
+    state: present
+    reload: true
+  when: rabbitmq_sysctl_fs_file_max | default(0) | int > 0
+
+- name: Increase ulimits for rabbitmq user
+  ansible.builtin.pam_limits:
+    domain: rabbitmq
+    limit_type: nofile
+    limit_item: soft
+    value: "{{ rabbitmq_sysctl_fs_file_max }}"
+  when: rabbitmq_sysctl_fs_file_max | default(0) | int > 0
+
+- name: Increase ulimits for rabbitmq user (hard)
+  ansible.builtin.pam_limits:
+    domain: rabbitmq
+    limit_type: nofile
+    limit_item: hard
+    value: "{{ rabbitmq_sysctl_fs_file_max }}"
+  when: rabbitmq_sysctl_fs_file_max | default(0) | int > 0

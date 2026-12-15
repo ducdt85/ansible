@@ -1,0 +1,35 @@
+# ============================================================
+# roles/rabbitmq/tasks/cluster.yml — RabbitMQ cluster configuration
+# ============================================================
+---
+- name: Set cluster node names from inventory
+  ansible.builtin.set_fact:
+    _rabbitmq_cluster_hosts: "{{ groups[rabbitmq_cluster_group] | map('extract', hostvars) | map(attribute='ansible_host') | list }}"
+  run_once: true
+  delegate_to: "{{ groups[rabbitmq_cluster_group][0] }}"
+  when: _rabbitmq_effective_mode == "cluster"
+
+- name: Generate cluster node list for rabbitmq.conf
+  ansible.builtin.set_fact:
+    rabbitmq_cluster_nodes: "{{ _rabbitmq_cluster_hosts | map('regex_replace', '^(.*)$', 'rabbit@\\1') | list }}"
+  when: _rabbitmq_effective_mode == "cluster"
+
+- name: Deploy cluster-specific RabbitMQ configuration
+  ansible.builtin.template:
+    src: rabbitmq-cluster.conf.j2
+    dest: "{{ rabbitmq_config_path }}.cluster"
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0644"
+  when: _rabbitmq_effective_mode == "cluster"
+
+- name: Combine main and cluster configs
+  ansible.builtin.assemble:
+    src: "{{ rabbitmq_config_path | dirname }}/"
+    dest: "{{ rabbitmq_config_path }}"
+    regexp: '.*\.conf$'
+    owner: rabbitmq
+    group: rabbitmq
+    mode: "0644"
+  notify: Restart rabbitmq
+  when: _rabbitmq_effective_mode == "cluster"

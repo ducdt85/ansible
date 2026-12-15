@@ -1,0 +1,94 @@
+# ============================================================
+# roles/rabbitmq/meta/main.yml — role dependencies & metadata
+# ============================================================
+---
+galaxy_info:
+  role_name: rabbitmq
+  author: Platform Team
+  description: RabbitMQ Standalone or Cluster with Management Plugin (cross-platform)
+  company: Example Corp
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions:
+        - "22.04"
+        - "24.04"
+    - name: Debian
+      versions:
+        - "12"
+    - name: Rocky
+      versions:
+        - "9"
+    - name: AlmaLinux
+      versions:
+        - "9"
+    - name: Fedora
+      versions:
+        - "39"
+        - "40"
+    - name: openSUSE Leap
+      versions:
+        - "15.5"
+    - name: SLES
+      versions:
+        - "15"
+  galaxy_tags:
+    - rabbitmq
+    - messaging
+    - amqp
+    - cluster
+    - highavailability
+    - standalone
+    - cross-platform
+
+dependencies:
+  # Install Erlang and RabbitMQ packages
+  - role: pkg_install
+    vars:
+      pkg_install_list:
+        - erlang
+        - rabbitmq-server
+      pkg_install_debian:
+        - erlang
+        - rabbitmq-server
+      pkg_install_redhat:
+        - erlang
+        - rabbitmq-server
+      pkg_install_suse:
+        - erlang
+        - rabbitmq-server
+    tags:
+      - install
+      - rabbitmq_install
+
+  # Configure firewall for RabbitMQ ports
+  - role: firewall_base
+    vars:
+      firewall_base_ports:
+        - port: 5672
+          proto: tcp
+        - port: 15672
+          proto: tcp
+        - port: 4369
+          proto: tcp
+        - port: 25672
+          proto: tcp
+        - port: 25673
+          proto: tcp
+        - port: 25674
+          proto: tcp
+        - port: 25675
+          proto: tcp
+        - port: 25676
+          proto: tcp
+        - port: 25677
+          proto: tcp
+        - port: 25678
+          proto: tcp
+        - port: 25679
+          proto: tcp
+    when: rabbitmq_firewall_ports | default([]) | length > 0
+    tags:
+      - firewall
+      - rabbitmq_firewall

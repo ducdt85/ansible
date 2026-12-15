@@ -1,0 +1,38 @@
+# ansible-playbook -i inventories/staging/hosts playbooks/rabbitmq.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass 2>&1
+# ansible-playbook -i inventories/staging/hosts playbooks/rabbitmq.yml --check --diff -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass
+---
+- name: Configure RabbitMQ (Standalone or Cluster)
+  hosts: rabbitmq
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify target hosts belong to a supported OS family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat', 'Suse']
+        fail_msg: "Unsupported OS family: {{ ansible_facts['os_family'] }}"
+        quiet: true
+      tags:
+        - always
+
+    - name: Compute effective RabbitMQ mode (before dependencies)
+      ansible.builtin.set_fact:
+        _rabbitmq_effective_mode: "{{ 'standalone' if (rabbitmq_mode == 'auto' and groups[rabbitmq_cluster_group] | length == 1) else (rabbitmq_mode if rabbitmq_mode in ['standalone', 'cluster'] else 'cluster') }}"
+      tags:
+        - always
+
+    - name: Identify first node in cluster
+      ansible.builtin.set_fact:
+        _rabbitmq_is_first_node: "{{ inventory_hostname == groups[rabbitmq_cluster_group][0] }}"
+      tags:
+        - always
+
+    - name: Display effective RabbitMQ mode
+      ansible.builtin.debug:
+        msg: "RabbitMQ mode: {{ _rabbitmq_effective_mode }} (group size: {{ groups[rabbitmq_cluster_group] | length }}, first node: {{ _rabbitmq_is_first_node }})"
+      tags:
+        - always
+
+  roles:
+    - role: rabbitmq

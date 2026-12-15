@@ -1,0 +1,20 @@
+# ============================================================
+# roles/rabbitmq/handlers/main.yml — role handlers
+# ============================================================
+---
+- name: Restart rabbitmq
+  ansible.builtin.service:
+    name: "{{ rabbitmq_service_name }}"
+    state: restarted
+
+- name: Reload rabbitmq
+  ansible.builtin.service:
+    name: "{{ rabbitmq_service_name }}"
+    state: reloaded
+
+- name: Enable rabbitmq plugin
+  ansible.builtin.command: >
+    {{ rabbitmq_plugins_bin_path }} enable {{ item }}
+  loop: "{{ rabbitmq_plugins_enabled }}"
+  when: rabbitmq_plugins_enabled | length > 0
+  listen: Enable rabbitmq plugins

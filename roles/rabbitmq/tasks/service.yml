@@ -1,0 +1,37 @@
+# ============================================================
+# roles/rabbitmq/tasks/service.yml — RabbitMQ service management
+# ============================================================
+---
+- name: Ensure RabbitMQ service is started and enabled
+  ansible.builtin.systemd:
+    name: "{{ rabbitmq_service_name }}"
+    state: "{{ rabbitmq_service_state }}"
+    enabled: "{{ rabbitmq_service_enabled }}"
+    daemon_reload: true
+  tags:
+    - service
+    - rabbitmq_service
+
+- name: Wait for RabbitMQ to be ready
+  ansible.builtin.wait_for:
+    host: "{{ rabbitmq_bind_address }}"
+    port: "{{ rabbitmq_port }}"
+    timeout: 60
+    state: started
+  when: rabbitmq_service_state == "started"
+  tags:
+    - service
+    - rabbitmq_service
+
+- name: Wait for RabbitMQ management UI to be ready
+  ansible.builtin.wait_for:
+    host: "{{ rabbitmq_bind_address }}"
+    port: "{{ rabbitmq_management_port }}"
+    timeout: 60
+    state: started
+  when:
+    - rabbitmq_service_state == "started"
+    - "'rabbitmq_management' in rabbitmq_plugins_enabled"
+  tags:
+    - service
+    - rabbitmq_service
