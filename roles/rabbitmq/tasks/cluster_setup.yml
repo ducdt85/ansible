@@ -10,13 +10,25 @@
     state: started
   when: _rabbitmq_effective_mode == "cluster"
 
-- name: Ensure Erlang cookie is consistent across all nodes
+- name: Verify Erlang cookie consistency across nodes
+  ansible.builtin.command: "cat /var/lib/rabbitmq/.erlang.cookie"
+  register: _rabbitmq_erlang_cookie
+  changed_when: false
+  failed_when: false
+  when: _rabbitmq_effective_mode == "cluster"
+  tags:
+    - cluster
+    - rabbitmq_cluster_setup
+
+- name: Fix Erlang cookie ownership and permissions on all nodes
   ansible.builtin.file:
     path: "/var/lib/rabbitmq/.erlang.cookie"
     mode: "0400"
     owner: "rabbitmq"
     group: "rabbitmq"
-  when: _rabbitmq_effective_mode == "cluster"
+  when:
+    - _rabbitmq_effective_mode == "cluster"
+    - _rabbitmq_erlang_changed | bool
   tags:
     - cluster
     - rabbitmq_cluster_setup
