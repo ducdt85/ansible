@@ -17,6 +17,7 @@ rabbitmq_config_path: /etc/rabbitmq/rabbitmq.conf
 rabbitmq_advanced_config_path: /etc/rabbitmq/advanced.config
 rabbitmq_erlang_cookie_path: /var/lib/rabbitmq/.erlang.cookie
 rabbitmq_bin_path: /usr/sbin/rabbitmqctl
+rabbitmq_diagnostics_bin_path: /usr/sbin/rabbitmqctl
 rabbitmq_plugins_bin_path: /usr/sbin/rabbitmq-plugins
 
 # Service state

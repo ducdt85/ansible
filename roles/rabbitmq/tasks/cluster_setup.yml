@@ -10,6 +10,17 @@
     state: started
   when: _rabbitmq_effective_mode == "cluster"
 
+- name: Ensure Erlang cookie is consistent across all nodes
+  ansible.builtin.file:
+    path: "/var/lib/rabbitmq/.erlang.cookie"
+    mode: "0400"
+    owner: "rabbitmq"
+    group: "rabbitmq"
+  when: _rabbitmq_effective_mode == "cluster"
+  tags:
+    - cluster
+    - rabbitmq_cluster_setup
+
 - name: Stop RabbitMQ app on non-first nodes to join cluster
   ansible.builtin.command: "{{ rabbitmq_bin_path }} stop_app"
   become: true
