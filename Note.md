@@ -1,0 +1,1 @@
+hay chay cau lenh "ansible-playbook -i inventories/staging/hosts playbooks/rabbitmq.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass 2>&1"  fix code neu gap loi den khi moi thu ok
