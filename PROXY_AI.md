@@ -1,3 +1,6 @@
+0 20 * * * cd /home/supercoach/github/ansible && ./scripts/daily_role_worker.sh >> /var/log/claude-ansible.log 2>&1
+
+
 ## Setup 9router
 ```bash
 mkdir ~/9router
@@ -36,3 +39,9 @@ If the UI layout is stuck or cut off, you can open the main pages directly in yo
 # Cài thêm Claude CLI vào trong container 
 docker exec -it <ten_container_router> npm install -g @anthropic-ai/claude-code
 => http://localhost:20128/dashboard/cli-tools, thông báo sẽ biến mất và nút Apply sẽ hiện ra để tự động ghi vào file ~/.claude/settings.json đã mount của bạn.
+
+# Check usage
+http://localhost:20128/dashboard/usage
+
+Với nhóm OAuth / Subscription (Kiro, Copilot, Claude, Codex, Antigravity)
+Với nhóm API Key miễn phí (Gemini, NVIDIA NIM, Groq, OpenRouter, OpenCode Free)
