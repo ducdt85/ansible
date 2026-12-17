@@ -61,3 +61,7 @@ EOF
 )"
 
 gh issue list --label "todo"
+
+# Check if the claude process is currently running
+ps aux | grep -E "daily_role_worker|claude" | grep -v grep
+
