@@ -6,7 +6,9 @@ services:
   router:
     image: decolua/9router:latest
     ports: ["20128:20128"]
-    volumes: ["./data:/app/data"]
+    volumes:
+      - ./data:/app/data
+      - ~/.claude:/root/.claude
     environment:
       HEADROOM_URL: http://compressor:8787
       INITIAL_PASSWORD: "123456"
@@ -24,3 +26,9 @@ If the UI layout is stuck or cut off, you can open the main pages directly in yo
 • Endpoint / API Keys: http://localhost:20128/dashboard/endpoint
 • Combos (Model Fallback): http://localhost:20128/dashboard/combos
 • CLI Tools (Claude Code Setup): http://localhost:20128/dashboard/cli-tools
+
+
+## Tạo một Combo cố định (ví dụ đặt tên là claude-default):
+• Trên Dashboard 9Router (http://localhost:20128/dashboard/combos), tạo một Combo tên là claude-default và bỏ tất cả model bạn muốn dùng vào đó.
+• Điền tên claude-default vào file ~/.claude/settings.json một lần duy nhất.
+• Từ sau trở đi, mỗi lần thêm key mới hay đổi thứ tự model, bạn chỉ cần kéo thả trên giao diện Web Dashboard trong Combo claude-default là VS Code tự nhận, không bao giờ phải đụng vào file cấu hình nữa.
