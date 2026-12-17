@@ -1,0 +1,48 @@
+---
+# ============================================================
+# roles/kube_prometheus_stack/meta/main.yml
+# Role dependencies and metadata
+# ============================================================
+galaxy_info:
+  role_name: kube_prometheus_stack
+  author: DevOps Platform Team
+  description: Modular production-ready Ansible role for kube-prometheus-stack, Loki, Fluent Bit, HolmesGPT, and MinIO integration.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: ["22.04", "24.04"]
+    - name: Debian
+      versions: ["12"]
+    - name: Rocky
+      versions: ["9"]
+    - name: AlmaLinux
+      versions: ["9"]
+  galaxy_tags:
+    - kubernetes
+    - prometheus
+    - grafana
+    - loki
+    - fluentbit
+    - holmesgpt
+    - minio
+    - observability
+
+dependencies:
+  - role: pkg_install
+    vars:
+      pkg_install_list:
+        - python3-kubernetes
+        - python3-yaml
+    tags:
+      - install
+      - kube_prometheus_stack_install
+
+  - role: firewall_base
+    vars:
+      firewall_base_ports: "{{ kube_prometheus_stack_firewall_ports }}"
+    when: kube_prometheus_stack_firewall_ports | default([]) | length > 0
+    tags:
+      - firewall
+      - kube_prometheus_stack_firewall

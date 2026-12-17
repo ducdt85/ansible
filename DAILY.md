@@ -73,4 +73,7 @@ ps aux | grep -E "daily_role_worker|claude" | grep -v grep
 # Specifically, check the final result status and whether your subagent ran:
 jq '{is_error, subtype, total_cost_usd, num_turns, result}' /home/supercoach/github/ansible/logs/claude_worker/issue_*.json
 
+# Xóa cache nhận diện model cũ của Claude Code trên terminal:bash
+rm -rf ~/.claude/statsig ~/.claude/.credentials.json
+
 

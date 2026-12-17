@@ -1,0 +1,9 @@
+---
+# ============================================================
+# roles/kube_prometheus_stack/vars/main.yml
+# Internal constants and immutable definitions
+# ============================================================
+_kube_prometheus_stack_managed_by: "Ansible ITLabVN"
+_kube_prometheus_stack_default_labels:
+  app.kubernetes.io/managed-by: "ansible"
+  app.kubernetes.io/part-of: "observability-stack"

@@ -1,0 +1,31 @@
+# {{ ansible_managed }}
+
+prometheus:
+  prometheusSpec:
+    retention: 30d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          resources:
+            requests:
+              storage: 50Gi
+
+grafana:
+  enabled: true
+
+{% if kube_prometheus_stack_enable_loki_stack | default(false) | bool %}
+# Loki/Fluent Bit config would go here
+{% endif %}
+
+{% if kube_prometheus_stack_enable_minio_backend | default(false) | bool %}
+# MinIO backend configuration
+thanos:
+  objectStorageConfig:
+    config:
+      type: S3
+      config:
+        bucket: "monitoring"
+        endpoint: "{{ kube_prometheus_stack_minio_endpoint }}"
+        access_key: "{{ kube_prometheus_stack_minio_access_key }}"
+        secret_key: "{{ kube_prometheus_stack_minio_secret_key }}"
+{% endif %}
