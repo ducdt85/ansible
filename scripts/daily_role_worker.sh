@@ -17,7 +17,7 @@ fi
 ROLES_PER_DAY=3
 MAX_BUDGET=3.00          # Giới hạn USD tối đa cho mỗi role
 MAX_TURNS=45             # Số vòng lặp tool tối đa cho mỗi role
-BASE_BRANCH="main"
+BASE_BRANCH="master"
 LOG_DIR="./logs/claude_worker"
 # ============================================
 
@@ -75,7 +75,7 @@ BẮT BUỘC TUÂN THỦ QUY TRÌNH 4 BƯỚC SAU (KHÔNG ĐƯỢC BỎ QUA BẤ
 Bước 1 - Xây dựng Role:
 - Kích hoạt và tuân thủ quy chuẩn của skill 'ansible-role-builder'.
 - Tham khảo các role hiện có trong thư mục 'roles/' để đồng bộ cấu trúc thư mục, cách đặt tên biến và tái sử dụng các role nền tảng (không viết lặp code).
-- Viết đầy đủ: defaults/main.yml, tasks/, handlers/main.yml, templates/ (nếu có), meta/main.yml và playbook/kịch bản test.
+- Viết đầy đủ: defaults/master.yml, tasks/, handlers/master.yml, templates/ (nếu có), meta/master.yml và playbook/kịch bản test.
 
 Bước 2 - Chạy thử và Tự sửa lỗi (Self-Healing Loop):
 - Chạy 'ansible-lint roles/${ROLE_NAME}' và thực thi chạy thử nghiệm thực tế (molecule test hoặc test playbook trên môi trường sandbox).
