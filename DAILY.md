@@ -65,3 +65,7 @@ gh issue list --label "todo"
 # Check if the claude process is currently running
 ps aux | grep -E "daily_role_worker|claude" | grep -v grep
 
+# Specifically, check the final result status and whether your subagent ran:
+jq '{is_error, subtype, total_cost_usd, num_turns, result}' /home/supercoach/github/ansible/logs/claude_worker/issue_*.json
+
+
