@@ -1,0 +1,11 @@
+---
+- name: Validate dependencies
+  ansible.builtin.assert:
+    that:
+      - kube_prometheus_stack_enabled | bool
+    fail_msg: "kube_prometheus_stack_enabled must be true to run this role."
+  tags: [always]
+
+- name: Deploy kube-prometheus-stack
+  ansible.builtin.include_tasks: install.yml
+  tags: [install]

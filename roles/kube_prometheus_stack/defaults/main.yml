@@ -1,0 +1,115 @@
+---
+# ============================================================
+# roles/kube_prometheus_stack/defaults/main.yml
+# Default variables for kube_prometheus_stack & Observability Ecosystem
+# ============================================================
+
+# --- Feature Flags ---------------------------------------------
+enable_holmesgpt: false
+enable_loki_stack: false
+enable_minio_backend: false
+
+# --- General Stack Settings ------------------------------------
+kube_prometheus_stack_enabled: true
+kube_prometheus_stack_namespace: "monitoring"
+kube_prometheus_stack_release_name: "kube-prometheus-stack"
+kube_prometheus_stack_chart_repo_name: "prometheus-community"
+kube_prometheus_stack_chart_repo_url: "https://prometheus-community.github.io/helm-charts"
+kube_prometheus_stack_chart_ref: "prometheus-community/kube-prometheus-stack"
+kube_prometheus_stack_chart_version: "67.0.0"
+kube_prometheus_stack_kubeconfig: ""
+kube_prometheus_stack_atomic: true
+kube_prometheus_stack_wait: true
+kube_prometheus_stack_wait_timeout: "10m0s"
+
+# Overrides dictionary if user supplies inline values
+kube_prometheus_stack_values: {}
+kube_prometheus_stack_values_template: "kube-prometheus-stack-values.yaml.j2"
+
+# --- Prometheus Tuning ----------------------------------------
+prometheus_retention: "30d"
+prometheus_retention_size: "50Gi"
+prometheus_storage_enabled: false
+prometheus_storage_class: ""
+prometheus_storage_size: "50Gi"
+prometheus_scrape_interval_seconds: "15s"
+prometheus_evaluation_interval_seconds: "15s"
+prometheus_resources:
+  requests:
+    cpu: "500m"
+    memory: "1Gi"
+  limits:
+    cpu: "2"
+    memory: "4Gi"
+
+# --- Grafana Tuning -------------------------------------------
+grafana_enabled: true
+grafana_admin_user: "admin"
+grafana_admin_password: "{{ vault_grafana_admin_password | default('admin_dev_pass_change_me') }}"
+grafana_persistence_enabled: false
+grafana_storage_class: ""
+grafana_storage_size: "10Gi"
+grafana_ingress_enabled: false
+grafana_ingress_hosts:
+  - "grafana.local"
+
+# --- Alertmanager Tuning ---------------------------------------
+alertmanager_enabled: true
+alertmanager_persistence_enabled: false
+alertmanager_storage_class: ""
+alertmanager_storage_size: "5Gi"
+
+# --- MinIO Object Storage Integration -------------------------
+# Used by Thanos / Mimir / Loki for long-term storage
+minio_endpoint: "minio.minio-system.svc.cluster.local:9000"
+minio_access_key: "{{ vault_minio_access_key | default('minioadmin') }}"
+minio_secret_key: "{{ vault_minio_secret_key | default('minioadmin') }}"
+minio_use_ssl: false
+minio_bucket_thanos: "thanos-metrics"
+minio_bucket_loki: "loki-logs"
+minio_secret_name: "minio-observability-credentials"
+
+# --- Loki Configuration (when enable_loki_stack: true) -------
+loki_release_name: "loki"
+loki_namespace: "{{ kube_prometheus_stack_namespace }}"
+loki_chart_repo_name: "grafana"
+loki_chart_repo_url: "https://grafana.github.io/helm-charts"
+loki_chart_ref: "grafana/loki"
+loki_chart_version: "6.24.0"
+loki_values: {}
+loki_values_template: "loki-values.yaml.j2"
+loki_persistence_enabled: false
+loki_storage_size: "20Gi"
+
+# --- Fluent Bit Configuration (when enable_loki_stack: true) --
+fluent_bit_release_name: "fluent-bit"
+fluent_bit_namespace: "{{ kube_prometheus_stack_namespace }}"
+fluent_bit_chart_repo_name: "fluent"
+fluent_bit_chart_repo_url: "https://fluent.github.io/helm-charts"
+fluent_bit_chart_ref: "fluent/fluent-bit"
+fluent_bit_chart_version: "0.48.0"
+fluent_bit_values: {}
+fluent_bit_values_template: "fluent-bit-values.yaml.j2"
+
+# --- HolmesGPT Configuration (when enable_holmesgpt: true) ----
+holmesgpt_release_name: "holmesgpt"
+holmesgpt_namespace: "{{ kube_prometheus_stack_namespace }}"
+holmesgpt_chart_repo_name: "robusta"
+holmesgpt_chart_repo_url: "https://robusta-charts.storage.googleapis.com"
+holmesgpt_chart_ref: "robusta/holmes"
+holmesgpt_chart_version: "0.1.0"
+holmesgpt_api_key: "{{ vault_holmesgpt_api_key | default('') }}"
+holmesgpt_model: "gpt-4o"
+holmesgpt_values: {}
+holmesgpt_values_template: "holmesgpt-values.yaml.j2"
+
+# --- Firewall Settings ----------------------------------------
+kube_prometheus_stack_firewall_ports:
+  - port: 9090
+    proto: tcp
+  - port: 3000
+    proto: tcp
+  - port: 9093
+    proto: tcp
+  - port: 3100
+    proto: tcp
