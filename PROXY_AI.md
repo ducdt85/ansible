@@ -32,3 +32,7 @@ If the UI layout is stuck or cut off, you can open the main pages directly in yo
 • Trên Dashboard 9Router (http://localhost:20128/dashboard/combos), tạo một Combo tên là claude-default và bỏ tất cả model bạn muốn dùng vào đó.
 • Điền tên claude-default vào file ~/.claude/settings.json một lần duy nhất.
 • Từ sau trở đi, mỗi lần thêm key mới hay đổi thứ tự model, bạn chỉ cần kéo thả trên giao diện Web Dashboard trong Combo claude-default là VS Code tự nhận, không bao giờ phải đụng vào file cấu hình nữa.
+
+# Cài thêm Claude CLI vào trong container 
+docker exec -it <ten_container_router> npm install -g @anthropic-ai/claude-code
+=> http://localhost:20128/dashboard/cli-tools, thông báo sẽ biến mất và nút Apply sẽ hiện ra để tự động ghi vào file ~/.claude/settings.json đã mount của bạn.
