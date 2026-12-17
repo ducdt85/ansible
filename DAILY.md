@@ -60,7 +60,12 @@ Trình bày câu trả lời theo đúng 4 phần sau:
 EOF
 )"
 
+
+# Kiểm tra lại danh sách Todo
 gh issue list --label "todo"
+
+# Đổi nhãn cho Issue #1 (thay số 1 bằng số Issue nếu khác)
+gh issue edit 1 --remove-label "in-progress" --add-label "todo"
 
 # Check if the claude process is currently running
 ps aux | grep -E "daily_role_worker|claude" | grep -v grep
