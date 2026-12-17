@@ -36,3 +36,10 @@
 
   roles:
     - role: rabbitmq
+
+  tasks:
+    - name: Debug container operations
+      ansible.builtin.debug:
+        msg: "Checking container operations"
+      tags:
+        - debug
