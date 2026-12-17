@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Nạp đầy đủ PATH và biến môi trường (9Router, NVM, Claude, Local bin) cho Cron
+export HOME="/home/supercoach"
+export PATH="$HOME/.local/bin:$HOME/.nvm/versions/node/v24.14.1/bin:$HOME/9router/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
+
+# Nạp thêm biến môi trường từ .bashrc nếu có (bỏ qua lỗi nếu chạy non-interactive)
+if [ -f "$HOME/.bashrc" ]; then
+  set +u
+  source "$HOME/.bashrc" >/dev/null 2>&1 || true
+  set -u
+fi
+
+
 # ================= CẤU HÌNH =================
 ROLES_PER_DAY=3
 MAX_BUDGET=3.00          # Giới hạn USD tối đa cho mỗi role
