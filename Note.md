@@ -15,3 +15,14 @@ hay chay cau lenh "ansible-playbook -i inventories/staging/hosts playbooks/rabbi
   - Cây thư mục hoàn chỉnh (inventory/group_vars, playbooks, roles).
   - Mã nguồn đầy đủ cho từng file trọng yếu (playbook chính, role `k8s_prometheus` hoặc các role tách biệt, file `defaults/main.yml`, templates values Helm dạng Jinja2, ví dụ bật HolmesGPT / Loki+Fluent Bit / MinIO).
   - Hướng dẫn ngắn gọn cách chạy (`ansible-playbook --check`, deploy, verify) và danh sách `[CẦN XÁC NHẬN]` / rủi ro production.
+
+
+
+  ===================
+  Đây là cấu trúc của 1 prompt tiêu biểu
+- Nhiệm vụ: AI cần làm gì? Ví dụ “Tóm tắt tài liệu”.
+- Bối cảnh: cho ai, để làm gì? Ví dụ “Cho người mới, để chuẩn bị họp”.
+- Dữ liệu: dựa trên thông tin nào? Ví dụ tệp hay đoạn văn bạn đưa vào.
+- Ràng buộc: điều gì được làm, điều gì không? Ví dụ “Chỉ dùng nội dung cung cấp, đánh dấu chỗ thiếu”.
+- Định dạng: kết quả trông thế nào? Ví dụ “Năm gạch đầu dòng và ba câu hỏi”.
+=> Dựa vào cấu trúc trên hãy doc lai ansible role "roles/kubernetes" tạo ra 1 prompt tốt nhất cho việc triển khai kubernetes triển khai cho production với tiêu chí them setup loadbalancer cho kubernetes api 
