@@ -26,3 +26,4 @@ hay chay cau lenh "ansible-playbook -i inventories/staging/hosts playbooks/rabbi
 - Ràng buộc: điều gì được làm, điều gì không? Ví dụ “Chỉ dùng nội dung cung cấp, đánh dấu chỗ thiếu”.
 - Định dạng: kết quả trông thế nào? Ví dụ “Năm gạch đầu dòng và ba câu hỏi”.
 => Dựa vào cấu trúc trên hãy doc lai ansible role "roles/kubernetes" tạo ra 1 prompt tốt nhất cho việc triển khai kubernetes triển khai cho production với tiêu chí them setup loadbalancer cho kubernetes api 
+
