@@ -4,318 +4,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**ITLabVN Ansible Infrastructure Automation** - Production-ready, cross-platform Ansible automation for deploying and managing a complete web application stack (web servers, databases, monitoring, load balancers, and Kubernetes).
+**ITLabVN Ansible Infrastructure Automation** — a collection of cross-platform Ansible roles and playbooks for Linux servers and Kubernetes clusters: baseline hardening, reverse proxy/web stack, databases, monitoring, HA load balancing, Kubernetes provisioning, messaging (RabbitMQ, Kafka, Redis Sentinel), object storage (MinIO), Keepalived HA, and Helm-based cluster add-ons / observability (kube-prometheus-stack).
 
-- **Ansible Version**: 2.15+ (tested with 2.15.13, Docker image uses Ansible 14.7.0)
-- **Python Version**: 3.10+ (Docker uses 3.14)
-- **Supported Platforms**: Debian/Ubuntu, RHEL/Rocky/AlmaLinux/Fedora, SUSE/openSUSE, Arch Linux
+- **Ansible**: core 2.15+ (Docker image uses `ansible==14.7.0`)
+- **Python**: 3.10+ (Docker uses 3.14)
+- **Supported OS families**: Debian/Ubuntu, RedHat (RHEL/Rocky/Alma/Fedora), Suse/openSUSE, plus partial Arch Linux support in older roles
 
 ## Key Commands
 
-### Development & Testing
+### Local validation (no target hosts)
 
 ```bash
-# Install dependencies
-pip install ansible-core==2.15.*
+# Install collections
 ansible-galaxy collection install -r requirements.yml
 
-# Syntax check (run on control node with TTY)
-ansible-playbook --syntax-check playbooks/*.yml
+# Syntax check a playbook
+ansible-playbook --syntax-check playbooks/rabbitmq.yml
 
-# Linting
-pip install ansible-lint yamllint
-ansible-lint .
-yamllint .
+# Lint
+ansible-lint roles/<role>/
+yamllint roles/<role>/
 
-# Inventory validation
+# Inventory listing / validation
+ansible-inventory -i inventories/staging/hosts --list
 ansible-inventory -i inventories/production/hosts --list
 
-# List all tasks
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --list-tasks
+# List tasks
+ansible-playbook -i inventories/staging/hosts playbooks/kubernetes_setup.yml --list-tasks
 
-# Dry run (check mode)
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --check --diff --ask-vault-pass
-
-# Run specific tags
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --tags common,webserver,database --ask-vault-pass
-```
-
-### Deployment
-
-```bash
-# Full stack deployment (production)
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --ask-vault-pass
-
-# Web deployment only
-ansible-playbook -i inventories/production/hosts playbooks/deploy-web.yml --tags deploy --ask-vault-pass
-
-# Database only
-ansible-playbook -i inventories/production/hosts playbooks/configure-db.yml --ask-vault-pass
-
-# Staging environment
-ansible-playbook -i inventories/staging/hosts playbooks/site.yml --ask-vault-pass
-```
-
-### Docker-based Development
-
-```bash
-# Build and start container
-./ansible-docker.sh up
-
-# Enter container shell
-./ansible-docker.sh shell
-
-# Run playbook inside container
-./ansible-docker.sh run -i inventories/staging/hosts playbooks/kubernetes.yml \
-  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
-  --vault-password-file .vault_pass
-
-# Configure shell alias
-./ansible-docker.sh alias
-source ~/.bashrc
-```
-
-### Authentication Methods
-
-Since the SSH key at `/home/supercoach/.ssh/id_ed25519` may not be available on all servers, you can use:
-
-**Method 1: Password-based authentication** (works with any server)
-```bash
-ansible-playbook -i inventories/staging/hosts playbooks/kubernetes.yml \
-  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
-  --vault-password-file .vault_pass
-```
-
-**Method 2: SSH key authentication** (if key is authorized on target)
-```bash
-# Ensure key is authorized on each target server:
-# ssh-copy-id -i /home/supercoach/.ssh/id_ed25519.pub autodeploy@192.168.56.21
-
-ansible-playbook -i inventories/staging/hosts playbooks/kubernetes.yml \
-  --vault-password-file .vault_pass  # No -e needed if key is authorized
-```
-
-**Method 3: Inside Docker container** (SSH key already mounted)
-```bash
-# The ansible-docker.sh already mounts SSH dir:
-# -v "${SSH_DIR}:/root/.ssh:ro,z"
-
-./ansible-docker.sh run -i inventories/staging/hosts playbooks/kubernetes.yml \
-  --vault-password-file .vault_pass
-```
-
-### Vault Management
-
-```bash
-# Create vault file
-ansible-vault create group_vars/vault.yml
-
-# Edit vault
-ansible-vault edit group_vars/vault.yml
-
-# View vault
-ansible-vault view group_vars/vault.yml
-
-# Encrypt existing file
-ansible-vault encrypt group_vars/production.yml
-
-# Decrypt for editing
-ansible-vault decrypt group_vars/production.yml
-```
-
-## Architecture
-
-### Directory Structure
-
-```
-├── ansible.cfg                 # Ansible configuration
-├── requirements.yml            # Galaxy collections
-├── vault.yml                   # Encrypted secrets (gitignored)
-├── vault.yml.disabled          # Disabled vault placeholder
-├── .vault_pass                 # Vault password file (gitignored)
-├── ansible-docker.sh           # Docker manager script
-├── Dockerfile                  # Container image
-├── inventories/
-│   ├── production/hosts        # Production inventory
-│   └── staging/hosts           # Staging inventory
-├── group_vars/
-│   ├── all.yml                 # Global defaults
-│   ├── production.yml          # Production overrides
-│   ├── staging.yml             # Staging overrides
-│   └── vault.example.yml       # Vault template
-├── playbooks/
-│   ├── site.yml                # Full stack deployment
-│   ├── deploy-web.yml          # Web application only
-│   ├── configure-db.yml        # Database configuration
-│   ├── kubernetes.yml          # K8s cluster deployment
-│   └── k8s_promtheus.yml       # K8s Prometheus (empty/placeholder)
-├── roles/
-│   ├── common/                 # Baseline (ALL hosts)
-│   ├── control_panel/          # K8s control plane bootstrap
-│   ├── install/                # Full K8s cluster installation
-│   ├── prerequisites/          # Node prerequisite tasks
-│   ├── verify/                 # Cluster health verification
-│   ├── worker_join/            # Worker node joining
-│   ├── webserver/              # Nginx + PHP-FPM
-│   ├── database/               # PostgreSQL / MySQL
-│   ├── monitoring/             # Prometheus + Grafana + Node Exporter
-│   ├── loadbalancer/           # HAProxy
-│   ├── kubernetes/             # K8s cluster (modular sub-roles)
-│   └── helm_base/              # Helm chart deployment base
-├── filter_plugins/             # Custom Jinja2 filters
-├── library/                    # Custom modules
-├── module_utils/               # Shared module utilities
-├── templates/                  # Global templates
-├── files/                      # Static files
-└── docs/                       # Documentation
-```
-
-### Role Architecture (Function-Based Organization)
-
-Each role now has a single responsibility:
-
-**`roles/kubernetes/prerequisites/`** - Node prerequisite tasks:
-- `tasks/setup.yml` - Distribution facts, timezone, kubelet config
-- `tasks/packages.yml` - Package installation entry point
-- `tasks/sysctl.yml` - Kernel parameter tuning
-- `tasks/containerd.yml` - Containerd CRI configuration
-- `tasks/firewall.yml` - Firewall port opening
-- `tasks/kubelet.yml` - Kubelet configuration
-
-**`roles/kubernetes/install/`** - Full cluster installation:
-- `tasks/setup.yml` - Common setup
-- `tasks/packages.yml` - Package installation
-- `tasks/sysctl.yml` - Kernel parameters
-- `tasks/containerd.yml` - Containerd runtime
-- `tasks/firewall.yml` - Firewall configuration
-- `tasks/kubelet.yml` - Kubelet setup
-- `tasks/control_plane/init.yml` - Bootstrap + kubeadm init
-- `tasks/control_plane/join_token.yml` - Join token management
-- `tasks/control_plane/kubeconfig.yml` - kubeconfig setup
-- `tasks/control_plane/labels_taints.yml` - Labels and taints
-- `tasks/control_plane/upload_config.yml` - kubeadm config upload
-- `tasks/workers/join.yml` - Worker node join
-- `tasks/workers/labels_taints.yml` - Worker labeling
-- `tasks/cni/deploy.yml` - CNI plugin deployment
-- `tasks/addons/main.yml` - Addon deployment
-
-**`roles/kubernetes/verify/`** - Cluster verification:
-- `tasks/main.yml` - API server health, node count, Ready check, system pods, summary
-
-**`roles/kubernetes/worker_join/`** - Worker node joining:
-- `tasks/join.yml` - Worker join logic
-- `tasks/labels_taints.yml` - Worker labeling/tainting
-
-**`roles/kubernetes/control_panel/`** - Control plane bootstrap:
-- Consolidated tasks for K8s control plane initialization
-
-### Variable Hierarchy (Precedence)
-
-1. Role `defaults/` (lowest)
-2. Role `vars/`
-3. `group_vars/all.yml`
-4. `group_vars/{env}.yml` (production.yml, staging.yml)
-5. `host_vars/{host}.yml`
-6. Inventory vars
-7. `--extra-vars` CLI (highest)
-
-### Key Global Variables (group_vars/all.yml)
-
-```yaml
-environment: "production"
-timezone: "UTC"
-locale_lang: "en_US.UTF-8"
-ssh_permit_root_login: "no"
-ssh_password_authentication: "no"
-fail2ban_enabled: true
-firewall_default_incoming: "deny"
-firewall_default_outgoing: "allow"
-firewall_allowed_ports:
-  - "22/tcp"
-  - "80/tcp"
-  - "443/tcp"
-sysctl_network_tuning: true
-sysctl_memory_tuning: true
-prometheus_scrape_interval: "15s"
-prometheus_retention_days: 30
-```
-
-### Cross-Platform Variable Pattern
-
-Each role's `vars/main.yml` contains distribution family mappings:
-
-```yaml
-# Example from webserver/vars/main.yml
-php_packages:
-  Debian:
-    - "php{{ php_version }}-fpm"
-    - "php{{ php_version }}-cli"
-  RedHat:
-    - "php{{ php_version }}-php-fpm"
-  Suse:
-    - "php{{ php_version }}-fpm"
-  Archlinux:
-    - "php"
-    - "php-fpm"
-
-service_names:
-  nginx:
-    Debian: "nginx"
-    RedHat: "nginx"
-  php_fpm:
-    Debian: "php{{ php_version }}-fpm"
-    RedHat: "php{{ php_version }}-php-fpm"
-```
-
-OS-specific task files (`Debian.yml`, `RedHat.yml`, etc.) handle package installation using these mappings. Common tasks use resolved variables like `{{ php_packages[distribution_family] }}`.
-
-### Important Files
-
-#### ansible.cfg
-- Inventory: `inventories/production/hosts`
-- Roles path: roles
-- SSH: ControlMaster, pipelining enabled
-- Become: sudo to root by default
-- Fact caching: JSON file in `.ansible/facts`
-
-#### requirements.yml Collections
-- `kubernetes.core`
-- `ansible.posix`
-- `community.general` (>=8.0.0)
-- `community.crypto` (>=2.0.0)
-- `community.docker` (>=3.0.0)
-- `community.postgresql` (>=3.0.0)
-- `community.mysql` (>=5.0.0)
-- `prometheus.prometheus` (0.30.2)
-
-### Inventory Groups (production/hosts)
-
-| Group | Purpose |
-|-------|---------|
-| `k8s_control_plane` | K8s control plane nodes (3) |
-| `k8s_workers` | K8s worker nodes (3) |
-| `k8s_cluster` | All K8s nodes (children) |
-| `webservers` | Nginx + PHP-FPM hosts |
-| `databases` | PostgreSQL/MySQL hosts |
-| `observability` | Prometheus/Grafana host |
-| `proxies` | HAProxy load balancers |
-| `production` | All groups combined |
-
-### Security Features
-
-- **Ansible Vault** for all secrets (`group_vars/vault.yml`)
-- **SSH Hardening**: root login disabled, password auth disabled
-- **Firewall**: Default deny incoming, allow outgoing (ufw/firewalld/nftables auto-detect)
-- **Fail2ban**: SSH, nginx, bot protection
-- **SSL/TLS**: Modern ciphers, TLS 1.2+, HSTS
-- **no_log**: Sensitive tasks (passwords, API keys)
-- **host_key_checking**: Enabled by default
-
-### Testing Strategy
-
-#### Local Validation (no target hosts needed)
-```bash
-# YAML syntax - all files
+# YAML syntax of every file
 python3 -c "
 import yaml, os, sys
 errors = 0
@@ -329,97 +46,165 @@ for root, dirs, files in os.walk('.'):
                 errors += 1
 sys.exit(errors)
 "
-
-# Inventory structure
-ansible-inventory -i inventories/production/hosts --list
 ```
 
-#### With Target Hosts
-```bash
-# 1. Syntax check
-ansible-playbook --syntax-check playbooks/site.yml
+### Running playbooks (staging)
 
-# 2. Dry run
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --check --diff --ask-vault-pass
-
-# 3. Selective execution
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --tags common --check --diff --ask-vault-pass
-
-# 4. Idempotency test (run twice, verify changed=0)
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --ask-vault-pass
-ansible-playbook -i inventories/production/hosts playbooks/site.yml --ask-vault-pass
-```
-
-#### Molecule (Recommended CI)
-Not yet configured. See `docs/TESTING_REPORT.md` for recommended `molecule.yml` with 4-platform matrix (Ubuntu 24.04, Rocky 9, openSUSE Leap 15.5, Arch).
-
-### Common Tasks
-
-#### Adding a New Host
-1. Add to appropriate inventory file (`inventories/production/hosts` or `staging/hosts`)
-2. Run playbook - automatically configured based on group membership
-
-#### Changing PHP Version
-Edit `group_vars/production.yml` or `group_vars/staging.yml`:
-```yaml
-php_version: "8.3"
-```
-
-#### Switching Database Engine
-Set in group_vars or inventory:
-```yaml
-db_engine: "postgresql"  # or "mysql"
-```
-
-#### Custom SSL Certificates
-```yaml
-ssl_provider: "custom"
-ssl_cert_source: "files/example.com.crt"
-ssl_key_source: "files/example.com.key"
-```
-
-### Troubleshooting
-
-| Issue | Resolution |
-|-------|------------|
-| SSH connection failed | `ansible all -i inventories/production/hosts -m ping` |
-| Package install fails | Check distro detection: `ansible all -m setup -a "filter=ansible_distribution*"` |
-| Vault decryption fails | Verify password: `ansible-vault view group_vars/vault.yml` |
-| Service won't start | Check logs: `journalctl -u nginx -u php8.3-fpm -f` |
-
-### Documentation References
-
-- `README.md` - Complete project documentation
-- `docs/ANSIBLE_AUDIT.md` - Full audit findings
-- `docs/CROSS_PLATFORM_COMPATIBILITY.md` - Platform support matrix
-- `docs/REFACTORING_REPORT.md` - Refactoring history
-- `docs/TESTING_REPORT.md` - Testing procedures and results
-
-### Git Workflow
+`ansible.cfg` defaults `inventory = inventories/staging/hosts`. Target hosts use password auth in staging (`autodeploy`), so pass credentials with `-e` and the vault password file:
 
 ```bash
-# Check status
-git status
+ansible-playbook -i inventories/staging/hosts playbooks/rabbitmq.yml -Dv \
+  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+  --vault-password-file .vault_pass
 
-# View recent commits
-git log --oneline -10
-
-# Commit with attribution (required)
-git commit -m "Your message
-
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+# Dry run / check mode
+ansible-playbook -i inventories/staging/hosts playbooks/rabbitmq.yml --check --diff \
+  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+  --vault-password-file .vault_pass
 ```
 
-### Important Notes
+Alternatively use SSH key auth if `/home/supercoach/.ssh/id_ed25519` (or `/root/.ssh/id_ed25519` inside Docker) is authorized on the targets.
 
-- **Vault files** (`vault.yml`, `.vault_pass`) are gitignored - never commit secrets
-- **Docker container** runs as root with host network for SSH access to targets
-- **Ansible 2.15+** required for `result_format = yaml` and other modern features
-- **Cross-platform**: Always test on target distribution family before production
-- **Idempotency**: All tasks designed to be idempotent; use handlers for service restarts
-- **Container runtime**: The kubernetes role supports multiple runtimes (containerd, Docker, CRI-O). If containerd isn't the active runtime on target hosts:
-  - Handlers (`Restart containerd`) will be ignored gracefully (added `ignore_errors: true`)
-  - Tasks (`Enable/start containerd`, `Wait for CRI socket`, `Verify CRI ready`) will be skipped if containerd isn't present
-  - Set `container_runtime: "docker"` or `container_runtime: "cri-o"` in `group_vars` to use a different runtime
-  - The role variables (`service_names.containerd`, `containerd_service`) are still defined per-distribution but will not be applied if the runtime differs
-- **SELinux**: On RHEL/SUSE, may require boolean adjustments or set permissive mode
+### Docker-based execution
+
+```bash
+./ansible-docker.sh {build|up|down|restart|shell|run|status|logs|alias|clean}
+./ansible-docker.sh up
+./ansible-docker.sh shell
+./ansible-docker.sh run -i inventories/staging/hosts playbooks/kubernetes_setup.yml \
+  -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass
+./ansible-docker.sh alias   # adds `alias ansible-playbook='docker exec -it itlabvn-ansible ansible-playbook'`
+```
+
+The container runs as root, uses host networking, and mounts `~/.ssh` read-only into `/root/.ssh`.
+
+### Vault management
+
+Secrets live in encrypted inventory-scoped vault files:
+- `inventories/<env>/group_vars/vault.yml`
+- `group_vars/vault.example.yml` is the template (root `group_vars/vault.yml` is not the active vault file)
+
+```bash
+ansible-vault view inventories/staging/group_vars/vault.yml --vault-password-file .vault_pass
+ansible-vault edit inventories/staging/group_vars/vault.yml --vault-password-file .vault_pass
+ansible-vault encrypt <file>
+```
+
+Never print or commit decrypted vault contents. `.vault_pass` exists in the repo root (currently tracked in git — treat it as sensitive).
+
+### Idempotency testing
+
+Run the same playbook twice against staging and confirm the second run reports `changed=0` before considering a role complete.
+
+## Architecture
+
+### Playbooks → hosts → roles
+
+| Playbook | Hosts group | Role(s) |
+|---|---|---|
+| `site.yml` | `all`, `webservers`, `databases`, `observability`, `proxies` | `common`, `webserver`, `database`, `monitoring`, `loadbalancer` |
+| `configure-db.yml` | `databases` | `database` |
+| `deploy-web.yml` | `webservers` | `webserver` |
+| `loadbalancer.yml` | `loadbalancers` | `loadbalancer` |
+| `keepalived.yml` | `loadbalancers` | `keepalived` |
+| `kubernetes_setup.yml` | `k8s_cluster` | `kubernetes` |
+| `kubernetes_etcd_backup.yml` | first `k8s_masters` host | inline tasks |
+| `kubernetes_restore_etcd.yml` | `k8s_masters` | inline tasks |
+| `kubernetes_upgrade.yml` | `k8s_cluster` / `k8s_masters` / `k8s_workers` | inline multi-phase tasks |
+| `kubernetes_reset.yml` | `k8s_cluster` | inline tasks (requires `-e confirm_reset=yes`) |
+| `k8s_deploy_by_helm.yml` | `k8s_deployer` | `helm_base` (per-chart loop) |
+| `k8s_metallb.yml` | `localhost` | `k8s_metallb` (uses kubeconfig) |
+| `k8s_promtheus.yml` | — | empty placeholder |
+| `minio.yml` | `minio_cluster` | `minio` |
+| `rabbitmq.yml` | `rabbitmq` | `rabbitmq` |
+| `redis_sentinel.yml` | `redis_sentinel` | `redis_sentinel` |
+| `kafka.yml` | `kafka` | `kafka` |
+
+Note: `k8s_deployer` and Helm-based roles (`kube_prometheus_stack`) assume a control node with an existing kubeconfig; they are not wired into the production inventory yet.
+
+### Roles
+
+**Foundation roles (reused as role dependencies):**
+- `pkg_install` — cross-platform package installation via `pkg_install_list` + OS-specific lists (`pkg_install_debian`, `pkg_install_redhat`, `pkg_install_suse`).
+- `firewall_base` — opens ports via `firewall_base_ports` (firewalld on RedHat, ufw on Debian).
+- `helm_base` — reusable Helm release lifecycle (repo/chart/values/template, `present`/`absent`, wait/verify). Driven by `helm_base_*` variables.
+
+**Application / infrastructure roles:**
+- `common` — baseline for all hosts: SSH hardening, NTP/chrony, sysctl, fail2ban, logrotate, firewall (ufw/firewalld/nftables), deploy user.
+- `webserver` — Nginx + PHP-FPM, SSL, rate limiting, security headers, app deployment.
+- `database` — PostgreSQL / MySQL (engine via `db_engine`), replication.
+- `monitoring` — Prometheus + Alertmanager + Grafana + Node Exporter (Docker Compose).
+- `loadbalancer` — HAProxy or Nginx mode.
+- `keepalived` — VRRP HA (reference implementation for role conventions).
+- `kubernetes` — single modular role; see below.
+- `k8s_metallb` — MetalLB via Helm.
+- `kube_prometheus_stack` — Helm chart values template with feature flags (Loki/Fluent Bit, HolmesGPT, MinIO).
+- `minio` — distributed MinIO cluster (storage, systemd, firewall).
+- `rabbitmq` — standalone or cluster (auto-detected from inventory group) with management plugin.
+- `redis_sentinel` — standalone or master-replica + Sentinel HA.
+- `kafka` — standalone or KRaft cluster, systemd.
+
+**`roles/kubernetes` internal structure** (single role, not sub-roles):
+- `tasks/main.yml` orchestrates: `common/main.yml` (all nodes) → `control_plane/main.yml` (if `'k8s_masters' in group_names`) → `worker/main.yml` (if `'k8s_workers' in group_names`) → `addons/main.yml` + `verify.yml` (only first `k8s_masters` host).
+- `tasks/common/`: `os_debian.yml`, `os_redhat.yml`, `system.yml`, `containerd.yml`, `kubernetes.yml`.
+- `tasks/control_plane/`: `init.yml`, `join.yml`, `kubeconfig.yml`, `cni.yml` (CNI selectable via `k8s_cni_plugin`: flannel/calico/cilium).
+- `tasks/worker/join.yml`.
+- `tasks/addons/`: `metrics_server.yml`, `nginx_ingress.yml`, `cert_manager.yml`, `metallb.yml`, `longhorn.yml`, `etcd_backup.yml` — toggled by the `k8s_addons` dict in `defaults/main.yml`.
+- Key vars live in `roles/kubernetes/defaults/main.yml` (`k8s_version`, `k8s_patch_version`, `k8s_control_plane_endpoint`, `k8s_cni_plugin`, `k8s_addons`, etc.). Note: `inventories/staging/group_vars/k8s_cluster.yml` still contains an older variable set (`kubernetes_version`, `cni`, `control_plane_endpoint`) that does not match the current role defaults — verify variable names before running.
+
+### Role conventions (authoritative: `.claude/skills/ansible-role-builder/SKILL.md`)
+
+Every new role follows the `keepalived`-style layout: `defaults/main.yml`, `handlers/main.yml`, `meta/main.yml` (dependencies on `pkg_install` and `firewall_base`), `tasks/{main,configure,install,service,verify}.yml`, `templates/*.j2`, optional `vars/main.yml`.
+
+- `tasks/main.yml` is orchestration only: `ansible.builtin.import_tasks` with tags (`config`, `service`, `verify`, plus role-prefixed tags).
+- Variable prefixes: `<role>_service_*`, `<role>_*_path`, `<role>_sysctl_*`, feature flags `<role>_*_enabled`; private computed vars use `_<role>_*`.
+- Use 100% FQCN (`ansible.builtin.*`, `ansible.posix.*`, `kubernetes.core.*`).
+- Templates include `{{ ansible_managed }}`, `| default()` fallbacks, and `validate:` on config templates where the service supports it.
+- Secrets referenced via `{{ vault_* | default(...) }}` and `no_log: true` on secret tasks.
+- OS-specific task files (`Debian.yml`, `RedHat.yml`, `Suse.yml`, `Archlinux.yml`) are selected from `ansible_facts['os_family']` or `ansible_distribution`; shared values in `vars/main.yml` are keyed by distribution family.
+
+### Inventories and variable locations
+
+`inventories/production/hosts` is INI format; `inventories/staging/hosts` is YAML format.
+
+- **Production groups**: `k8s_masters`, `k8s_workers`, `k8s_cluster`, `webservers`, `databases`, `observability`, `proxies`, `production`.
+- **Staging groups**: all of the above plus `loadbalancers`, `minio_cluster`, `redis_sentinel`, `rabbitmq`, `kafka`, under a `staging` parent group.
+- Inventory-adjacent vars: `inventories/<env>/group_vars/<group>.yml` and `inventories/<env>/host_vars/<host>.yml` (staging has per-role group vars and host vars; production has `k8s_cluster.yml` and `vault.yml`).
+- Global defaults: `group_vars/all.yml`; environment overrides: `group_vars/production.yml`, `group_vars/staging.yml`.
+
+Precedence: role `defaults/` < role `vars/` < root `group_vars/` < inventory `group_vars/` / `host_vars/` < `-e` extra vars.
+
+### ansible.cfg highlights
+
+- Default inventory is **staging**; `roles_path = roles`; `host_key_checking = False`; private key `/root/.ssh/id_ed25519`.
+- `become = True`, sudo to root, no become password prompt.
+- `result_format = yaml`, `stdout_callback = default`, `profile_tasks` enabled.
+- Fact caching to `.ansible/facts` (JSON, 1 day TTL), `gathering = smart`, `forks = 20`.
+- `library`, `filter_plugins`, and `module_utils` are configured in `ansible.cfg` but those directories do not exist in the repo.
+- SSH multiplexing via ControlMaster, pipelining enabled, `ssh_transfer_method = smart`.
+
+### Collections (`requirements.yml`)
+
+`kubernetes.core`, `ansible.posix` (>=1.5.4), `community.general` (>=9.0.0), `community.crypto` (>=2.0.0), `community.docker` (>=3.0.0), `community.postgresql` (>=3.0.0), `community.mysql` (>=5.0.0), `prometheus.prometheus` (0.30.2).
+
+## Role-development automation and review tooling
+
+This repo has a semi-automated role-creation pipeline:
+
+- `scripts/daily_role_worker.sh` — cron-driven worker (run from repo root). Reads GitHub issues labeled `todo` (max 3/day), creates branch `feat/role-<snake_case_title>` from `master`, runs `claude -p` headless with a strict prompt (build role via the `ansible-role-builder` skill, self-heal through lint/runtime failures, then mandatory independent review), and only opens a PR if all gates pass: the `ansible-reviewer` subagent was invoked, its output contains `REVIEW_PASSED`, and files exist under `roles/<role>/`. Labels transition `todo` → `in-progress` → `in-review` / `failed`. Logs go to `logs/claude_worker/`.
+- `todolist/create_issue.sh` and `todolist/fix-ansible-role-rabbitmq.md` — create a prompted GitHub issue from a markdown spec.
+- `.claude/skills/ansible-role-builder/SKILL.md` — required structure, variable/task/template/playbook conventions and testing checklist for new roles.
+- `.claude/agents/ansible-reviewer.md` — independent reviewer subagent: checks idempotency (`changed_when`/`creates`, avoid raw `shell`/`command`), security (no hardcoded secrets, file modes `0600`/`0640`), variables in `defaults/main.yml`, and runs `ansible-lint`; reports `[CRITICAL]`/`[MINOR]` and must end with `REVIEW_PASSED` when there are no critical issues.
+
+When creating or modifying roles, follow the `ansible-role-builder` skill and mirror existing roles (`keepalived`, `rabbitmq`, `redis_sentinel`, `kafka`) rather than restating conventions ad hoc.
+
+## Important notes and gotchas
+
+- `group_vars/all.yml` sets `ssh_password_authentication: "yes"` (older docs claim `"no"`); staging relies on password authentication (`autodeploy`).
+- `playbooks/k8s_promtheus.yml` is an empty placeholder.
+- `group_vars/vault.example.yml` documents vault variable names; actual encrypted values live under `inventories/<env>/group_vars/vault.yml`.
+- `playbooks/k8s_deploy_by_helm.yml` passes `helm_*` variable names (e.g. `helm_release_name`) to `helm_base`, while `roles/helm_base/defaults/main.yml` defines `helm_base_*` names — check this mismatch before using it.
+- `kube_prometheus_stack` role currently has no playbook wiring it in.
+- Several add-on playbooks/roles (`helm_base`, `kube_prometheus_stack`, `k8s_metallb`) expect a kubeconfig on the control node (`hosts: localhost` or `k8s_deployer`) rather than running on cluster nodes.
+- Molecule is not configured; validation is lint + `--check --diff` + idempotent runs against the staging inventory.
+- `Note.md` and `DAILY.md` contain local working notes / prompt templates (some in Vietnamese); `PROXY_AI.md` documents the local 9router/Claude proxy setup used by the worker script.
