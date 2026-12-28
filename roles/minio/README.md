@@ -55,12 +55,29 @@ sudo virsh attach-disk <domain-name> \
 Example:
 ```bash
 # Create 10G disk images
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-1-disk1.qcow2 10G
+sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-1-disk2.qcow2 10G
 sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk1.qcow2 10G
 sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk2.qcow2 10G
-sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk1.qcow2 10G
-sudo qemu-img create -f qcow2 /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk2.qcow2 10G
 
-# Attach disks to k8s-worker-2 (vdb and vdc)
+# Attach disks to k8s-worker-1 k8s-worker-2 (vdb and vdc)
+sudo virsh attach-disk vagrant-k8s_k8s-worker-1 \
+  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-1-disk1.qcow2 \
+  --target vdb \
+  --driver qemu \
+  --subdriver qcow2 \
+  --targetbus virtio \
+  --persistent
+
+sudo virsh attach-disk vagrant-k8s_k8s-worker-1 \
+  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-1-disk2.qcow2 \
+  --target vdc \
+  --driver qemu \
+  --subdriver qcow2 \
+  --targetbus virtio \
+  --persistent
+
+
 sudo virsh attach-disk vagrant-k8s_k8s-worker-2 \
   --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-2-disk1.qcow2 \
   --target vdb \
@@ -77,29 +94,12 @@ sudo virsh attach-disk vagrant-k8s_k8s-worker-2 \
   --targetbus virtio \
   --persistent
 
-# Attach disks to k8s-worker-3 (vdb and vdc)
-sudo virsh attach-disk vagrant-k8s_k8s-worker-3 \
-  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk1.qcow2 \
-  --target vdb \
-  --driver qemu \
-  --subdriver qcow2 \
-  --targetbus virtio \
-  --persistent
+vagrant snapshot save k8s-worker-1 before-minio
+vagrant snapshot save k8s-worker-2 before-minio 
+vagrant up k8s-worker-1 k8s-worker-2
 
-sudo virsh attach-disk vagrant-k8s_k8s-worker-3 \
-  --source /var/lib/libvirt/images/vagrant-k8s_k8s-worker-3-disk2.qcow2 \
-  --target vdc \
-  --driver qemu \
-  --subdriver qcow2 \
-  --targetbus virtio \
-  --persistent
-
-vagrant snapshot save k8s-worker-2 before-minio
-vagrant snapshot save k8s-worker-3 before-minio 
-vagrant up k8s-worker-2 k8s-worker-3
-
+vagrant snapshot restore k8s-worker-1 before-minio
 vagrant snapshot restore k8s-worker-2 before-minio
-vagrant snapshot restore k8s-worker-3 before-minio
 ```
 
 > **Important:** Repeat **Step 1** and **Step 2** for every node in your cluster (`minio-01`, `minio-02`, etc.).
