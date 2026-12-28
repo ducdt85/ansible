@@ -44,13 +44,6 @@
 │           ├── redis-01.yml
 │           ├── redis-02.yml
 │           └── redis-03.yml
-├── logs
-│   └── claude_worker
-│       ├── issue_1_20261217_204501.json
-│       ├── issue_1_20261217_205402.json
-│       ├── issue_1_20261217_210602.json
-│       ├── issue_3_20261217_212404.json
-│       └── issue_3_20261218_212403.json
 ├── Note.md
 ├── playbooks
 │   ├── configure-db.yml
@@ -144,13 +137,10 @@
 │   │   ├── meta
 │   │   │   └── main.yml
 │   │   ├── README.md
-│   │   ├── tasks
-│   │   │   ├── debian.yml
-│   │   │   ├── main.yml
-│   │   │   └── redhat.yml
-│   │   └── templates
-│   │       ├── minio.env.j2
-│   │       └── minio.service.j2
+│   │   └── tasks
+│   │       ├── debian.yml
+│   │       ├── main.yml
+│   │       └── redhat.yml
 │   ├── helm_base
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -418,14 +408,9 @@
 │       │       └── www.conf.j2
 │       └── vars
 │           └── main.yml
-├── scripts
-│   └── daily_role_worker.sh
 ├── STRUCTURE.md
-├── todolist
-│   ├── create_issue.sh
-│   └── fix-ansible-role-rabbitmq.md
 ├── Upgrade.md
 ├── vault.yml
 └── vault.yml.disabled
 
-128 directories, 301 files
+123 directories, 291 files
