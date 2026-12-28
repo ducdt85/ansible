@@ -1,0 +1,12 @@
+---
+- name: Install API load balancer packages
+  ansible.builtin.import_tasks: install.yml
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_install]
+
+- name: Configure API load balancer (HAProxy + Keepalived)
+  ansible.builtin.import_tasks: configure.yml
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_config]
+
+- name: Manage API load balancer services
+  ansible.builtin.import_tasks: service.yml
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_service]

@@ -1,0 +1,155 @@
+---
+- name: Ensure required Kubernetes inventory groups exist
+  ansible.builtin.assert:
+    that:
+      - "'k8s_masters' in groups"
+      - groups['k8s_masters'] | length > 0
+    fail_msg: >-
+      Inventory phải định nghĩa group 'k8s_masters' với tối thiểu 1 host.
+    quiet: true
+  tags: [preflight, always]
+
+- name: Check installed tools for check-mode guards
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop:
+    - { id: python_debian, path: /usr/lib/python3/dist-packages/debian }
+    - { id: containerd, path: /usr/bin/containerd }
+    - { id: kubeadm, path: /usr/bin/kubeadm }
+    - { id: haproxy, path: /usr/sbin/haproxy }
+    - { id: keepalived, path: /usr/sbin/keepalived }
+  register: k8s_tool_checks
+  tags: [preflight, always]
+
+- name: Record installed tool presence for check-mode guards
+  ansible.builtin.set_fact:
+    _k8s_tool_present: >-
+      {{
+        _k8s_tool_present | default({})
+        | combine({item.item.id: item.stat.exists})
+      }}
+  loop: "{{ k8s_tool_checks.results }}"
+  tags: [preflight, always]
+
+- name: Validate Kubernetes core configuration
+  ansible.builtin.assert:
+    that:
+      - k8s_cni_plugin in ['cilium', 'calico', 'flannel']
+      - k8s_pod_subnet != k8s_service_subnet
+      - (k8s_control_plane_endpoint_port | int) > 0
+      - (k8s_control_plane_endpoint_port | int) < 65536
+    fail_msg: >-
+      Cấu hình lõi không hợp lệ: kiểm tra k8s_cni_plugin,
+      k8s_pod_subnet/k8s_service_subnet và k8s_control_plane_endpoint_port.
+    quiet: true
+  tags: [preflight, always]
+
+- name: Validate HA control plane requires an API endpoint
+  ansible.builtin.assert:
+    that:
+      - k8s_control_plane_endpoint | length > 0
+    fail_msg: >-
+      Cụm có {{ groups['k8s_masters'] | length }} control plane nodes nhưng
+      k8s_control_plane_endpoint đang rỗng. Khai báo VIP/DNS của API
+      Load Balancer (ví dụ k8s_control_plane_endpoint: "10.0.1.20").
+    quiet: true
+  when: groups['k8s_masters'] | length > 1
+  tags: [preflight, always]
+
+- name: Validate control plane endpoint format
+  ansible.builtin.assert:
+    that:
+      - "':' not in k8s_control_plane_endpoint"
+    fail_msg: >-
+      k8s_control_plane_endpoint chỉ chứa hostname hoặc IPv4, không kèm port.
+      Dùng k8s_control_plane_endpoint_port cho port.
+    quiet: true
+  when: k8s_control_plane_endpoint | length > 0
+  tags: [preflight, always]
+
+- name: Validate API load balancer mode and endpoint
+  ansible.builtin.assert:
+    that:
+      - k8s_api_lb_mode in ['haproxy_keepalived', 'external']
+      - (not (k8s_api_lb_enabled | bool)) or
+        (k8s_control_plane_endpoint | length > 0)
+    fail_msg: >-
+      k8s_api_lb_mode phải là 'haproxy_keepalived' hoặc 'external'; khi bật
+      k8s_api_lb_enabled phải khai báo k8s_control_plane_endpoint.
+    quiet: true
+  tags: [preflight, always]
+
+- name: Validate HAProxy + Keepalived API load balancer settings
+  when:
+    - k8s_api_lb_enabled | bool
+    - k8s_api_lb_mode == 'haproxy_keepalived'
+  block:
+    - name: Validate API load balancer variables
+      ansible.builtin.assert:
+        that:
+          - k8s_api_lb_vip is match('^(\d{1,3}\.){3}\d{1,3}$')
+          - k8s_api_lb_vrrp_auth_pass | length > 0
+          - k8s_api_lb_vrrp_auth_pass | length <= 8
+          - k8s_api_lb_group in groups
+          - groups[k8s_api_lb_group] | length >= 2
+          - (groups[k8s_api_lb_group] | intersect(groups['k8s_workers'] | default([]))) == []
+        fail_msg: >-
+          Cấu hình API LB nội bộ không hợp lệ. Yêu cầu: k8s_api_lb_vip là IPv4;
+          vault_k8s_api_lb_vrrp_auth_pass đã khai báo (tối đa 8 ký tự);
+          group k8s_api_lb_group tồn tại, tối thiểu 2 node và không được chứa
+          worker node (chỉ chấp nhận LB chuyên dụng hoặc co-located trên
+          k8s_masters).
+        quiet: true
+      tags: [preflight, always]
+
+    - name: Validate co-located API load balancer port separation
+      ansible.builtin.assert:
+        that:
+          - (k8s_control_plane_endpoint_port | int) != (k8s_api_lb_backend_port | int)
+        fail_msg: >-
+          Khi k8s_api_lb_group trùng k8s_cluster (co-located trên control plane),
+          k8s_control_plane_endpoint_port ({{ k8s_control_plane_endpoint_port }})
+          phải khác k8s_api_lb_backend_port ({{ k8s_api_lb_backend_port }}) để
+          HAProxy không xung đột port với kube-apiserver (ví dụ endpoint 8443).
+        quiet: true
+      when: >-
+        (groups[k8s_api_lb_group] | intersect(_k8s_cluster_nodes)) | length > 0
+      tags: [preflight, always]
+
+    - name: Validate control plane endpoint matches API LB VIP
+      ansible.builtin.assert:
+        that:
+          - k8s_control_plane_endpoint == k8s_api_lb_vip
+        fail_msg: >-
+          k8s_control_plane_endpoint đang là IP nhưng khác k8s_api_lb_vip.
+          Với LB nội bộ, endpoint phải là VIP hoặc hostname (DNS) trỏ về VIP.
+        quiet: true
+      when: k8s_control_plane_endpoint is match('^(\d{1,3}\.){3}\d{1,3}$')
+      tags: [preflight, always]
+
+- name: Fail fast on addons without implementation
+  ansible.builtin.assert:
+    that:
+      - not (k8s_addons.metrics_server | default(false) | bool)
+      - not (k8s_addons.ingress_nginx | default(false) | bool)
+      - not (k8s_addons.cert_manager | default(false) | bool)
+      - not (k8s_addons.metallb | default(false) | bool)
+      - not (k8s_addons.longhorn | default(false) | bool)
+    fail_msg: >-
+      Các addon metrics_server/ingress_nginx/cert_manager/metallb/longhorn
+      chưa được implement (file task rỗng). Tắt flag hoặc bổ sung task tương
+      ứng trước khi bật.
+    quiet: true
+  tags: [preflight, always]
+
+- name: Validate etcd S3 backup credentials
+  ansible.builtin.assert:
+    that:
+      - k8s_etcd_s3_access_key | length > 0
+      - k8s_etcd_s3_secret_key | length > 0
+    fail_msg: >-
+      Khi bật etcd_backup phải khai báo vault_k8s_etcd_s3_access_key và
+      vault_k8s_etcd_s3_secret_key trong Ansible Vault.
+    quiet: true
+  when: k8s_addons.etcd_backup | default(false) | bool
+  tags: [preflight, always]

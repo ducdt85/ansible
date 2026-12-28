@@ -27,4 +27,4 @@
 - name: Deploy etcd automated S3 backup CronJob
   ansible.builtin.include_tasks: etcd_backup.yml
   when: k8s_addons.etcd_backup | default(false) | bool
-  tags: [addons, etcd_backup]  
+  tags: [addons, etcd_backup]

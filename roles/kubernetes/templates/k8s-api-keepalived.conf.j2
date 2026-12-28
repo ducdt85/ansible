@@ -1,0 +1,51 @@
+# ============================================================
+# {{ ansible_managed }}
+# Keepalived VRRP cho Kubernetes API VIP
+# ============================================================
+global_defs {
+    router_id {{ k8s_api_lb_router_id | default(inventory_hostname) }}
+    script_user root
+    enable_script_security
+}
+
+{% if k8s_api_lb_healthcheck_enabled | default(true) | bool %}
+vrrp_script chk_k8s_api {
+    script "{{ k8s_api_lb_healthcheck_script_path | default('/usr/local/bin/k8s-api-lb-healthcheck.sh') }}"
+    interval {{ k8s_api_lb_healthcheck_interval | default(2) }}
+    timeout {{ k8s_api_lb_healthcheck_timeout | default(2) }}
+    weight {{ k8s_api_lb_healthcheck_weight | default(-40) }}
+    fall {{ k8s_api_lb_healthcheck_fall | default(3) }}
+    rise {{ k8s_api_lb_healthcheck_rise | default(2) }}
+}
+{% endif %}
+
+vrrp_instance {{ k8s_api_lb_vrrp_instance_name | default('VI_K8S_API') }} {
+    state {{ k8s_api_lb_state }}
+    interface {{ k8s_api_lb_interface }}
+    virtual_router_id {{ k8s_api_lb_vrrp_virtual_router_id | default(61) }}
+    priority {{ k8s_api_lb_priority }}
+    advert_int {{ k8s_api_lb_advert_int | default(1) }}
+{% if k8s_api_lb_nopreempt | default(false) | bool %}
+    nopreempt
+{% endif %}
+{% if k8s_api_lb_unicast_peers | default([]) | length > 0 %}
+    unicast_src_ip {{ k8s_api_lb_unicast_src_ip }}
+    unicast_peer {
+{% for peer in k8s_api_lb_unicast_peers %}
+        {{ peer }}
+{% endfor %}
+    }
+{% endif %}
+    authentication {
+        auth_type PASS
+        auth_pass {{ k8s_api_lb_vrrp_auth_pass[:8] }}
+    }
+    virtual_ipaddress {
+        {{ k8s_api_lb_vip }}/{{ k8s_api_lb_vip_prefixlen | default(24) }} dev {{ k8s_api_lb_interface }}
+    }
+{% if k8s_api_lb_healthcheck_enabled | default(true) | bool %}
+    track_script {
+        chk_k8s_api
+    }
+{% endif %}
+}

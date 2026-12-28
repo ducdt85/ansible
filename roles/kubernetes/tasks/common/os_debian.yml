@@ -1,4 +1,3 @@
-
 ---
 # ============================================================
 # roles/kubernetes/tasks/common/os_debian.yml
@@ -48,6 +47,7 @@
     signed_by: https://download.docker.com/linux/{{ 'ubuntu' if ansible_facts['distribution'] == 'Ubuntu' else 'debian' }}/gpg
     state: present
   register: docker_repository
+  when: not (ansible_check_mode and not (_k8s_tool_present.python_debian | default(false)))
 
 # ------------------------------------------------------------
 # Kubernetes repository
@@ -65,10 +65,11 @@
     signed_by: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/Release.key"
     state: present
   register: kubernetes_repository
+  when: not (ansible_check_mode and not (_k8s_tool_present.python_debian | default(false)))
 
 - name: "Kubernetes | OS | Update APT cache after repository changes"
   ansible.builtin.apt:
     update_cache: true
-  when: >
-    docker_repository.changed or
-    kubernetes_repository.changed
+  when:
+    - not ansible_check_mode
+    - docker_repository.changed or kubernetes_repository.changed

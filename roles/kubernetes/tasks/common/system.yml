@@ -1,10 +1,17 @@
 ---
+- name: Check active swap devices
+  ansible.builtin.command:
+    cmd: swapon --show --noheadings
+  register: k8s_swap_active
+  changed_when: false
+  check_mode: false
+
 - name: Disable swap immediately at runtime
   ansible.builtin.command:
     cmd: swapoff -a
   when:
     - k8s_disable_swap | bool
-    - ansible_swaptotal_mb > 0
+    - k8s_swap_active.stdout | trim | length > 0
   changed_when: true
 
 - name: Remove swap entries from /etc/fstab permanently
@@ -38,7 +45,6 @@
     state: present
     reload: true
   loop: "{{ k8s_sysctl_params | dict2items }}"
-  notify: Apply sysctl settings
 
 - name: Stop and disable firewall service if requested
   ansible.builtin.systemd_service:

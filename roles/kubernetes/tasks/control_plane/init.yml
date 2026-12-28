@@ -3,6 +3,7 @@
   ansible.builtin.stat:
     path: /etc/kubernetes/admin.conf
   register: k8s_admin_conf
+  tags: [control_plane, init]
 
 - name: Initialize Kubernetes cluster with kubeadm
   ansible.builtin.command:
@@ -12,29 +13,15 @@
       --pod-network-cidr={{ k8s_pod_subnet }}
       --service-cidr={{ k8s_service_subnet }}
       {% if k8s_control_plane_endpoint | length > 0 %}
-      --control-plane-endpoint={{ k8s_control_plane_endpoint }}
+      --control-plane-endpoint={{ _k8s_control_plane_endpoint_address }}
       --upload-certs
       {% else %}
       --apiserver-advertise-address={{ ansible_facts['default_ipv4']['address'] }}
       {% endif %}
+      {% if _k8s_apiserver_extra_sans | length > 0 %}
+      --apiserver-cert-extra-sans={{ _k8s_apiserver_extra_sans | join(',') }}
+      {% endif %}
   when: not k8s_admin_conf.stat.exists
-  register: kubeadm_init_result
-  changed_when: kubeadm_init_result.rc == 0
-
-- name: Generate kubeadm worker join command
-  ansible.builtin.command:
-    cmd: kubeadm token create --print-join-command
-  register: k8s_join_cmd_raw
-  changed_when: false
-
-- name: Upload control plane certs and get certificate key (HA mode)
-  ansible.builtin.command:
-    cmd: kubeadm init phase upload-certs --upload-certs
-  register: k8s_cert_key_raw
-  when: groups['k8s_masters'] | length > 1
-  changed_when: false
-
-- name: Store join facts on first control plane host
-  ansible.builtin.set_fact:
-    k8s_worker_join_command: "{{ k8s_join_cmd_raw.stdout }}"
-    k8s_control_plane_cert_key: "{{ k8s_cert_key_raw.stdout_lines[-1] | default('') }}"
+  register: k8s_kubeadm_init_result
+  changed_when: (k8s_kubeadm_init_result.rc | default(1)) == 0
+  tags: [control_plane, init]

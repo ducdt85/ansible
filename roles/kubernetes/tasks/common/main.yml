@@ -4,7 +4,9 @@
     that:
       - ansible_facts['os_family'] in ['Debian', 'RedHat']
       - ansible_facts['service_mgr'] == 'systemd'
-    fail_msg: "OS family {{ ansible_facts['os_family'] }} is not supported. Only Debian/Ubuntu or RHEL/Rocky/AlmaLinux using systemd are supported."
+    fail_msg: >-
+      OS family {{ ansible_facts['os_family'] }} is not supported. Only
+      Debian/Ubuntu or RHEL/Rocky/AlmaLinux using systemd are supported.
     quiet: true
   tags: [common, always]
 

@@ -1,0 +1,16 @@
+---
+- name: "Kubernetes | API LB | Ensure HAProxy service is enabled and started"
+  ansible.builtin.systemd_service:
+    name: haproxy
+    state: started
+    enabled: true
+  when: not (ansible_check_mode and not (_k8s_tool_present.haproxy | default(false)))
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_service]
+
+- name: "Kubernetes | API LB | Ensure Keepalived service is enabled and started"
+  ansible.builtin.systemd_service:
+    name: keepalived
+    state: started
+    enabled: true
+  when: not (ansible_check_mode and not (_k8s_tool_present.keepalived | default(false)))
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_service]

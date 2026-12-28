@@ -1,6 +1,6 @@
 # ============================================================
 # Staging Inventory
-# Verify: ansible-inventory -i inventories/staging/hosts.yml --list
+# Verify: ansible-inventory -i inventories/staging/hosts --list
 # ============================================================
 ---
 all:
@@ -11,6 +11,7 @@ all:
     staging:
       children:
         k8s_cluster:
+        k8s_loadbalancers:
         webservers:
         databases:
         observability:
@@ -30,14 +31,25 @@ all:
           hosts:
             k8s-master-1:
               ansible_host: 192.168.56.11
+            k8s-master-2:
+              ansible_host: 192.168.56.12
         k8s_workers:
           hosts:
             k8s-worker-1:
               ansible_host: 192.168.56.21
             k8s-worker-2:
               ansible_host: 192.168.56.22
-            k8s-worker-3:
-              ansible_host: 192.168.56.23
+
+    # --------------------------------------------------------
+    # Kubernetes API Load Balancer (HAProxy + Keepalived)
+    # Co-located trên k8s-master-1 và k8s-master-2
+    # --------------------------------------------------------
+    k8s_loadbalancers:
+      hosts:
+        k8s-master-1:
+          ansible_host: 192.168.56.11
+        k8s-master-2:
+          ansible_host: 192.168.56.12
 
     # --------------------------------------------------------
     # Application & Infrastructure Hosts

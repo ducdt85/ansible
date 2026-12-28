@@ -3,59 +3,102 @@
   ansible.builtin.stat:
     path: /etc/kubernetes/kubelet.conf
   register: k8s_worker_kubelet_conf
+  tags: [worker, join]
 
-- name: Validate join command is available from primary control plane
-  ansible.builtin.assert:
-    that:
-      - hostvars[groups['k8s_masters'][0]]['k8s_worker_join_command'] is defined
-      - hostvars[groups['k8s_masters'][0]]['k8s_worker_join_command'] | length > 0
-    fail_msg: "kubeadm join command not found from control plane ({{ groups['k8s_masters'][0] }}). Run control_plane tasks first."
-  when: not k8s_worker_kubelet_conf.stat.exists
-
-- name: Check if containerd gRPC CRI service is loaded before joining
-  ansible.builtin.command:
-    cmd: ctr --address /run/containerd/containerd.sock plugins ls
-  register: worker_cri_check
-  changed_when: false
-  when: not k8s_worker_kubelet_conf.stat.exists
-
-- name: Restart containerd if gRPC CRI service is missing
-  ansible.builtin.systemd_service:
-    name: containerd
-    state: restarted
-    enabled: true
-    daemon_reload: true
+- name: Ensure containerd CRI plugin is ready before joining
   when:
     - not k8s_worker_kubelet_conf.stat.exists
-    - worker_cri_check.stdout is not search('io\.containerd\.grpc\.v1\s+cri\s+')
+    - not ansible_check_mode
+  block:
+    - name: Check if containerd gRPC CRI service is loaded
+      ansible.builtin.command:
+        cmd: ctr --address /run/containerd/containerd.sock plugins ls
+      register: k8s_worker_cri_check
+      changed_when: false
+      check_mode: false
+      tags: [worker, join]
 
-- name: Wait for containerd gRPC CRI service to become active
+    - name: Restart containerd if gRPC CRI service is missing
+      ansible.builtin.systemd_service:
+        name: containerd
+        state: restarted
+        enabled: true
+        daemon_reload: true
+      when: >-
+        k8s_worker_cri_check.stdout is not
+        search('io\.containerd\.grpc\.v1\s+cri\s+')
+      tags: [worker, join]
+
+    - name: Wait for containerd gRPC CRI service to become active
+      ansible.builtin.command:
+        cmd: ctr --address /run/containerd/containerd.sock plugins ls
+      register: k8s_worker_cri_ready
+      until: >-
+        k8s_worker_cri_ready.stdout is
+        search('io\.containerd\.grpc\.v1\s+cri\s+')
+      retries: 10
+      delay: 2
+      changed_when: false
+      check_mode: false
+      tags: [worker, join]
+
+- name: Generate worker join command on primary control plane
   ansible.builtin.command:
-    cmd: ctr --address /run/containerd/containerd.sock plugins ls
-  register: worker_cri_ready
-  until: worker_cri_ready.stdout is search('io\.containerd\.grpc\.v1\s+cri\s+')
-  retries: 10
-  delay: 2
+    cmd: >-
+      kubeadm token create --print-join-command --ttl 15m
+      --kubeconfig=/etc/kubernetes/admin.conf
+  delegate_to: "{{ groups['k8s_masters'][0] }}"
+  register: k8s_worker_join_cmd_raw
   changed_when: false
-  when: not k8s_worker_kubelet_conf.stat.exists
+  no_log: true
+  when:
+    - not k8s_worker_kubelet_conf.stat.exists
+    - not ansible_check_mode
+  tags: [worker, join]
 
 - name: Join worker node to Kubernetes cluster
   ansible.builtin.command:
-    cmd: "{{ hostvars[groups['k8s_masters'][0]]['k8s_worker_join_command'] }}"
-  when: not k8s_worker_kubelet_conf.stat.exists
+    cmd: "{{ k8s_worker_join_cmd_raw.stdout }}"
+  when:
+    - not k8s_worker_kubelet_conf.stat.exists
+    - not ansible_check_mode
   register: k8s_worker_join_result
-  changed_when: k8s_worker_join_result.rc == 0
+  changed_when: (k8s_worker_join_result.rc | default(1)) == 0
+  no_log: true
+  tags: [worker, join]
 
 - name: Wait for worker node to become Ready
   ansible.builtin.command:
-    cmd: "kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=380s"
+    cmd: >-
+      kubectl --kubeconfig=/etc/kubernetes/admin.conf
+      wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=600s
   delegate_to: "{{ groups['k8s_masters'][0] }}"
+  when: not ansible_check_mode or k8s_worker_kubelet_conf.stat.exists
   changed_when: false
+  check_mode: false
+  tags: [worker, join]
+
+- name: Get worker node labels
+  ansible.builtin.command:
+    cmd: >-
+      kubectl --kubeconfig=/etc/kubernetes/admin.conf
+      get node {{ inventory_hostname }} --show-labels --no-headers
+  delegate_to: "{{ groups['k8s_masters'][0] }}"
+  register: k8s_worker_labels
+  when: not ansible_check_mode or k8s_worker_kubelet_conf.stat.exists
+  changed_when: false
+  check_mode: false
+  tags: [worker, join]
 
 - name: Apply worker role label to node
   ansible.builtin.command:
-    cmd: "kubectl label node {{ inventory_hostname }} node-role.kubernetes.io/worker='' --overwrite"
+    cmd: >-
+      kubectl --kubeconfig=/etc/kubernetes/admin.conf
+      label node {{ inventory_hostname }}
+      node-role.kubernetes.io/worker='' --overwrite
   delegate_to: "{{ groups['k8s_masters'][0] }}"
-  register: k8s_worker_label
-  changed_when: "'labeled' in k8s_worker_label.stdout"
-
+  when:
+    - not ansible_check_mode
+    - "'node-role.kubernetes.io/worker=' not in k8s_worker_labels.stdout"
+  changed_when: true
+  tags: [worker, join]

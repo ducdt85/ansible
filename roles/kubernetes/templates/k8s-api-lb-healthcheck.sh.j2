@@ -1,0 +1,7 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Kiểm tra end-to-end: Keepalived -> HAProxy local -> kube-apiserver /healthz
+set -eu
+exec /usr/bin/curl -skf --max-time {{ k8s_api_lb_healthcheck_timeout | default(2) }} \
+  "https://127.0.0.1:{{ k8s_control_plane_endpoint_port | default(6443) }}{{ k8s_api_lb_healthcheck_path | default('/healthz') }}" \
+  >/dev/null 2>&1

@@ -1,7 +1,6 @@
-
 # ============================================================
 # Dockerfile - ITLabVN Ansible Automation
-# Python 3.14 + Ansible 14.7.0
+# Python 3.14 + Ansible Core (Optimized for minimal size)
 # ============================================================
 
 FROM python:3.14-slim
@@ -11,6 +10,8 @@ LABEL description="Ansible automation environment"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TMPDIR=/var/tmp \
     ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections \
     ANSIBLE_CONFIG=/workspace/ansible.cfg
 
@@ -26,28 +27,39 @@ RUN apt-get update \
         curl \
         ca-certificates \
         gnupg \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /var/tmp/*
 
 # ------------------------------------------------------------
 # Python dependencies
 # ------------------------------------------------------------
-RUN python -m pip install --no-cache-dir --upgrade pip \
-    && python -m pip install --no-cache-dir \
+RUN python -m pip install --upgrade pip \
+    && python -m pip install \
         "ansible==14.7.0" \
         kubernetes \
         PyYAML \
         jsonpatch \
-        cryptography
+        cryptography \
+    && rm -rf /var/tmp/* /root/.cache
 
 # ------------------------------------------------------------
 # Ansible collections
 # ------------------------------------------------------------
 COPY requirements.yml /tmp/requirements.yml
 
-RUN ansible-galaxy collection install \
+RUN set -eux; \
+    ansible-galaxy collection install \
         -r /tmp/requirements.yml \
-        -p /usr/share/ansible/collections \
-    && rm -f /tmp/requirements.yml
+        -p /usr/share/ansible/collections || \
+    ansible-galaxy collection install \
+        https://github.com/prometheus-community/ansible/releases/download/0.30.2/prometheus-prometheus-0.30.2.tar.gz \
+        -p /usr/share/ansible/collections; \
+    ansible-doc community.general.modprobe >/dev/null; \
+    ansible-doc community.general.seport >/dev/null; \
+    ansible-doc ansible.posix.sysctl >/dev/null; \
+    ansible-doc kubernetes.core.k8s >/dev/null; \
+    ansible-galaxy collection list | grep -q 'prometheus.prometheus'; \
+    rm -rf /tmp/requirements.yml /var/tmp/* /root/.ansible
 
 # ------------------------------------------------------------
 # Workspace

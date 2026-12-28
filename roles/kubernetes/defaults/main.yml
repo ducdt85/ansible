@@ -1,37 +1,177 @@
 ---
 # ==========================================
-# Kubernetes Core Configuration (v1.37 Latest)
+# Kubernetes Core Configuration
 # ==========================================
+# [MISSING] Xác nhận phiên bản Kubernetes khả dụng trên repo/mirror nội bộ
 k8s_version: "1.37"
 k8s_patch_version: "1.37.4-1.1"
 k8s_cluster_name: "k8s-cluster"
 k8s_pod_subnet: "10.244.0.0/16"
 k8s_service_subnet: "10.96.0.0/12"
-k8s_control_plane_endpoint: ""  # Điền IP/Domain của LoadBalancer nếu chạy HA
+
+# Control plane endpoint (VIP hoặc DNS của API Load Balancer).
+# Chỉ nhập hostname hoặc IPv4, KHÔNG kèm port (port ở biến bên dưới).
+# Bắt buộc khi có nhiều hơn 1 control plane hoặc khi bật k8s_api_lb_enabled.
+k8s_control_plane_endpoint: ""
+k8s_control_plane_endpoint_port: 6443
+
+# Extra SANs cho kube-apiserver certificate.
+# Tương thích ngược với biến cert_extra_sans trong inventory cũ.
+k8s_apiserver_cert_extra_sans: "{{ cert_extra_sans | default([]) }}"
+
+# ==========================================
+# Kubernetes API Load Balancer (HAProxy + Keepalived)
+# ==========================================
+# false: role không quản lý LB (single-master hoặc external LB).
+k8s_api_lb_enabled: false
+# haproxy_keepalived: role triển khai HAProxy TCP passthrough + Keepalived VIP
+# external: LB do hệ thống ngoài quản lý (NLB/F5/...); role chỉ validate endpoint
+k8s_api_lb_mode: "haproxy_keepalived"
+# Inventory group chứa các node LB.
+# Có thể là node LB chuyên dụng (không trùng k8s_cluster) hoặc co-located
+# trên k8s_masters — khi co-located bắt buộc k8s_control_plane_endpoint_port
+# khác k8s_api_lb_backend_port (tránh xung đột kube-apiserver :6443).
+k8s_api_lb_group: "k8s_loadbalancers"
+# VIP dạng IPv4 không kèm prefix, ví dụ "10.0.1.20"
+k8s_api_lb_vip: ""
+k8s_api_lb_vip_prefixlen: 24
+# Port kube-apiserver nghe trên control plane node (mặc định 6443 của kubeadm)
+k8s_api_lb_backend_port: 6443
+# Tự dò interface có IP cùng subnet với VIP, fallback default_ipv4
+_k8s_api_lb_vip_prefix: >-
+  {{
+    ((k8s_api_lb_vip.split('.')[:3] | join('.')) ~ '.')
+    if k8s_api_lb_vip | length > 0
+    else ''
+  }}
+k8s_api_lb_interface: >-
+  {{
+    ansible_facts['interfaces']
+    | map('extract', ansible_facts)
+    | selectattr('ipv4', 'defined')
+    | selectattr('ipv4.address', 'match', '^' ~ (_k8s_api_lb_vip_prefix | regex_escape))
+    | map(attribute='device')
+    | first
+    | default(ansible_facts['default_ipv4']['interface'])
+  }}
+k8s_api_lb_router_id: "{{ inventory_hostname }}"
+k8s_api_lb_vrrp_instance_name: "VI_K8S_API"
+k8s_api_lb_vrrp_virtual_router_id: 61
+# Secret VRRP (tối đa 8 ký tự). Khai báo trong Ansible Vault:
+# vault_k8s_api_lb_vrrp_auth_pass
+k8s_api_lb_vrrp_auth_pass: >-
+  {{ vault_k8s_api_lb_vrrp_auth_pass | default('') }}
+k8s_api_lb_priority_base: 110
+_k8s_api_lb_node_index: >-
+  {{ groups[k8s_api_lb_group].index(inventory_hostname) }}
+k8s_api_lb_priority: >-
+  {{
+    (k8s_api_lb_priority_base | int)
+    - (_k8s_api_lb_node_index | int)
+  }}
+k8s_api_lb_state: >-
+  {{
+    'MASTER'
+    if inventory_hostname == (groups[k8s_api_lb_group] | first)
+    else 'BACKUP'
+  }}
+k8s_api_lb_advert_int: 1
+k8s_api_lb_nopreempt: false
+k8s_api_lb_unicast_peers: []
+k8s_api_lb_unicast_src_ip: >-
+  {{
+    ansible_facts[k8s_api_lb_interface]['ipv4']['address']
+    | default(ansible_facts['default_ipv4']['address'])
+  }}
+
+# HAProxy tuning
+k8s_api_lb_maxconn: 20000
+k8s_api_lb_balance_algorithm: "roundrobin"
+k8s_api_lb_backend_check_interval: 3
+k8s_api_lb_backend_check_rise: 2
+k8s_api_lb_backend_check_fall: 3
+k8s_api_lb_timeout_connect: "5s"
+k8s_api_lb_timeout_client: "50s"
+k8s_api_lb_timeout_server: "50s"
+k8s_api_lb_timeout_check: "5s"
+
+# Keepalived health check (đi qua HAProxy nội bộ tới /healthz của API server)
+k8s_api_lb_healthcheck_enabled: true
+k8s_api_lb_healthcheck_path: "/healthz"
+k8s_api_lb_healthcheck_interval: 2
+k8s_api_lb_healthcheck_timeout: 2
+k8s_api_lb_healthcheck_fall: 3
+k8s_api_lb_healthcheck_rise: 2
+k8s_api_lb_healthcheck_weight: -40
+k8s_api_lb_healthcheck_script_path: "/usr/local/bin/k8s-api-lb-healthcheck.sh"
+
+# Computed: endpoint đầy đủ và danh sách SAN cho kube-apiserver
+_k8s_control_plane_endpoint_address: >-
+  {{ k8s_control_plane_endpoint }}:{{ k8s_control_plane_endpoint_port }}
+_k8s_apiserver_extra_sans: >-
+  {{
+    (
+      (k8s_apiserver_cert_extra_sans | default([]) | list)
+      + ([k8s_control_plane_endpoint] if k8s_control_plane_endpoint | length > 0 else [])
+      + ([k8s_api_lb_vip] if (
+          k8s_api_lb_enabled | bool
+          and k8s_api_lb_mode == 'haproxy_keepalived'
+          and k8s_api_lb_vip | length > 0
+        ) else [])
+    ) | unique
+  }}
+_k8s_verify_api_endpoint: >-
+  {{
+    _k8s_control_plane_endpoint_address
+    if k8s_control_plane_endpoint | length > 0
+    else (
+      ansible_facts['default_ipv4']['address']
+      ~ ':' ~ k8s_api_lb_backend_port
+    )
+  }}
+_k8s_cluster_nodes: >-
+  {{
+    (groups['k8s_masters'] | default([]))
+    + (groups['k8s_workers'] | default([]))
+  }}
+
+# Kubeconfig management
+k8s_kubeconfig_root_path: "/root/.kube/config"
+# false (mặc định production): không copy admin.conf sang user non-root
+k8s_kubeconfig_distribute_user: false
 
 # ==========================================
 # Container Runtime (Containerd 2.x)
 # ==========================================
-k8s_containerd_version: "2.4.*"   # Hỗ trợ 2.3 LTS hoặc 2.4.x mới nhất
-k8s_containerd_config_version: 3  # Chuẩn config mới của containerd 2.x
+# [MISSING] Biến k8s_containerd_version chưa được pin trong task cài đặt
+k8s_containerd_version: "2.4.*"
+k8s_containerd_config_version: 3
 k8s_systemd_cgroup: true
 
 # ==========================================
 # Network & CNI Plugin
 # ==========================================
-k8s_cni_plugin: "flannel"        # Tùy chọn: cilium | calico | flannel
+k8s_cni_plugin: "flannel"        # cilium | calico | flannel
 k8s_cilium_version: "1.20.5"
 k8s_calico_version: "v3.33.0"
-k8s_calico_ip_autodetect: "cidr=192.168.121.0/24"
+# [MISSING] Phụ thuộc NIC thực tế; rỗng = Calico tự dò (first-found)
+k8s_calico_ip_autodetect: ""
 
+# [MISSING] Pin phiên bản Flannel thay vì dùng "latest" ở production
 cni_flannel_url: "https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml"
 cni_calico_url: "https://raw.githubusercontent.com/projectcalico/calico/{{ k8s_calico_version }}/manifests/calico.yaml"
-cni_cilium_url: "https://github.com{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}.tar.gz"
+cni_cilium_url: >-
+  https://github.com/cilium/cilium-cli/releases/latest/download/cilium-linux-{{
+  'amd64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' }}.tar.gz
+
 # ==========================================
 # System & Security Settings
 # ==========================================
 k8s_disable_swap: true
-k8s_disable_firewall: true      # Đặt false nếu muốn tự quản lý rule firewall
+# false: cần tự mở các port K8s/LB bằng firewall nghiệp vụ
+k8s_disable_firewall: true
+# Chỉ áp dụng trên RedHat family
+k8s_selinux_state: "permissive"
 k8s_kernel_modules:
   - overlay
   - br_netfilter
@@ -57,8 +197,14 @@ k8s_metallb_ip_range: "192.168.1.240-192.168.1.250"
 # ==========================================
 # Backup k8s_etcd_to_s3
 # ==========================================
-k8s_etcd_backup_schedule: "0 2 * * *"       # Chạy lúc 2:00 sáng mỗi ngày
+k8s_etcd_backup_schedule: "0 2 * * *"
+# [MISSING] Nên align image với phiên bản Kubernetes đang chạy
+k8s_etcd_backup_image: "alpine/k8s:1.31.2"
 k8s_etcd_s3_bucket: "k8s-etcd-backups"
-k8s_etcd_s3_endpoint: "https://amazonaws.com" # Hoặc URL MinIO nội bộ
-k8s_etcd_s3_access_key: "YOUR_ACCESS_KEY"
-k8s_etcd_s3_secret_key: "YOUR_SECRET_KEY"
+# [MISSING] Endpoint S3/MinIO thực tế của môi trường
+k8s_etcd_s3_endpoint: "https://amazonaws.com"
+# Secrets lấy từ Vault (không hardcode)
+k8s_etcd_s3_access_key: >-
+  {{ vault_k8s_etcd_s3_access_key | default('') }}
+k8s_etcd_s3_secret_key: >-
+  {{ vault_k8s_etcd_s3_secret_key | default('') }}

@@ -10,33 +10,31 @@
       - yum-utils
       - device-mapper-persistent-data
       - lvm2
+      - container-selinux
+      - python3-libselinux
     state: present
 
-- name: Set SELinux to permissive mode
+- name: Set SELinux mode
   ansible.posix.selinux:
     policy: targeted
-    state: permissive
+    state: "{{ k8s_selinux_state }}"
+  when:
+    - ansible_facts.get('selinux', {}).get('status', 'disabled') != 'disabled'
 
 - name: Add Docker CE repository for containerd
   ansible.builtin.yum_repository:
     name: docker-ce-stable
     description: Docker CE Stable - $basearch
-    baseurl: https://docker.com
+    baseurl: "https://download.docker.com/linux/centos/$releasever/$basearch/stable"
     gpgcheck: true
-    gpgkey: https://docker.com
+    gpgkey: "https://download.docker.com/linux/centos/gpg"
     enabled: true
 
 - name: Add Kubernetes official repository (v{{ k8s_version }})
   ansible.builtin.yum_repository:
     name: kubernetes
     description: Kubernetes v{{ k8s_version }}
-    baseurl: "https://k8s.io{{ k8s_version }}/rpm/"
+    baseurl: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/rpm/"
     gpgcheck: true
-    gpgkey: "https://k8s.io{{ k8s_version }}/rpm/repodata/repomd.xml.key"
-    exclude:
-      - kubelet
-      - kubeadm
-      - kubectl
-      - cri-tools
-      - kubernetes-cni
+    gpgkey: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/rpm/repodata/repomd.xml.key"
     enabled: true

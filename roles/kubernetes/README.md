@@ -1,6 +1,6 @@
 # Ansible Role: `kubernetes`
 
-Ansible Role triển khai cụm **Kubernetes** chuẩn production sử dụng `kubeadm` và `containerd 2.x`. Hỗ trợ tự động chuẩn bị hệ điều hành, khởi tạo Single-Master hoặc High-Availability (Multi-Master), cài đặt mạng CNI (Cilium, Calico, Flannel) và triển khai các Cluster Addons thiết yếu.
+Ansible Role triển khai cụm **Kubernetes** chuẩn production sử dụng `kubeadm` và `containerd 2.x`. Hỗ trợ tự động chuẩn bị hệ điều hành, khởi tạo Single-Master hoặc High-Availability (Multi-Master) kèm **API Load Balancer (HAProxy TCP passthrough + Keepalived VIP)**, cài đặt mạng CNI (Cilium, Calico, Flannel) và các cấu hình nền tảng cần thiết.
 
 ---
 
@@ -12,6 +12,7 @@ Ansible Role triển khai cụm **Kubernetes** chuẩn production sử dụng `k
 * **Ansible Collections bắt buộc:**
   * `ansible.posix` (`>= 1.5.4`)
   * `community.general` (`>= 9.0.0`)
+  * `kubernetes.core` (dùng cho CNI/etcd backup manifest)
 
 ### Các máy chủ đích (Target Nodes)
 * **Hệ điều hành hỗ trợ:**
@@ -23,91 +24,180 @@ Ansible Role triển khai cụm **Kubernetes** chuẩn production sử dụng `k
   * Tối thiểu **2 vCPU**, **2 GB RAM** (khuyến nghị 4 GB RAM trở lên cho Control Plane)
   * Quyền truy cập `root` hoặc user có `sudo` không cần mật khẩu
   * Kết nối mạng thông suốt giữa các node trong cụm
+* **Node API Load Balancer (khi `k8s_api_lb_enabled: true`):**
+  * Tối thiểu **2 node** trong group `k8s_loadbalancers`, có thể là node LB chuyên dụng hoặc **co-located trên `k8s_masters`** (không được chứa worker node).
+  * Khi LB co-located trên control plane, **bắt buộc** `k8s_control_plane_endpoint_port` khác `k8s_api_lb_backend_port` (ví dụ frontend `8443`, backend kube-apiserver `6443`) để tránh xung đột port.
+  * Cùng L2 segment với VIP (VRRP multicast) hoặc cấu hình `k8s_api_lb_unicast_peers`
+  * Mở port endpoint/tcp (ví dụ `8443`), `6443/tcp` (nếu LB chuyên dụng) và VRRP (`112/udp`) giữa các node LB
 
 ---
 
 ## 2. Cấu trúc Inventory bắt buộc
 
-Role tự động phân luồng tác vụ dựa trên hai nhóm inventory sau:
+Role tự động phân luồng tác vụ dựa trên các group inventory sau:
 
-* `k8s_masters`: Danh sách các node Control Plane (node đầu tiên trong danh sách sẽ thực hiện `kubeadm init` và cài đặt CNI/Addons).
+* `k8s_masters`: Danh sách các node Control Plane (node đầu tiên thực hiện `kubeadm init` và cài CNI/Addons).
 * `k8s_workers`: Danh sách các Worker node.
+* `k8s_loadbalancers`: (Tùy chọn, bắt buộc khi `k8s_api_lb_enabled: true` và `k8s_api_lb_mode: haproxy_keepalived`) Các node chạy HAProxy + Keepalived.
+* `k8s_cluster`: parent group chứa `k8s_masters` và `k8s_workers`.
 
 ```ini
 [k8s_masters]
-k8s-master-01 ansible_host=192.168.1.101
+k8s-cp-01 ansible_host=10.0.1.21
+k8s-cp-02 ansible_host=10.0.1.22
+k8s-cp-03 ansible_host=10.0.1.23
 
 [k8s_workers]
-k8s-worker-01 ansible_host=192.168.1.111
-k8s-worker-02 ansible_host=192.168.1.112
+k8s-w-01 ansible_host=10.0.1.31
+k8s-w-02 ansible_host=10.0.1.32
+
+[k8s_loadbalancers]
+k8s-lb-01 ansible_host=10.0.1.20
+k8s-lb-02 ansible_host=10.0.1.24
 
 [k8s_cluster:children]
 k8s_masters
 k8s_workers
 ```
 
+> **Lưu ý:** Playbook phải chứa cả `k8s_loadbalancers`, ví dụ `hosts: k8s_cluster:k8s_loadbalancers`.
+> Nếu dùng Load Balancer ngoài (AWS NLB, F5, ...): đặt `k8s_api_lb_enabled: false`,
+> `k8s_api_lb_mode: external`, và trỏ `k8s_control_plane_endpoint` về endpoint của LB ngoài.
+
 ---
 
-## 3. Biến cấu hình (Role Variables)
+## 3. Kiến trúc API Load Balancer (HA Control Plane)
 
-Toàn bộ giá trị mặc định được định nghĩa trong `defaults/main.yml` và có thể ghi đè trực tiếp trong playbook hoặc `group_vars`.
+```
+kubectl / kubelet / worker / client
+              |
+              v
+   k8s_control_plane_endpoint (VIP hoặc DNS -> VIP)
+              |
+        [Keepalived VRRP VIP]
+        /                    \
+   k8s-lb-01                k8s-lb-02
+   HAProxy :6443            HAProxy :6443
+   TCP passthrough          TCP passthrough
+   TLS health check         TLS health check
+        \                    /
+   k8s-cp-01:6443  k8s-cp-02:6443  k8s-cp-03:6443
+```
+
+* **HAProxy** chạy `mode tcp` (TLS passthrough) để giữ nguyên client certificate/mTLS của Kubernetes API; health check backend bằng `tcp-check connect ... ssl` trên port 6443.
+* **Keepalived** giữ VIP, script `/usr/local/bin/k8s-api-lb-healthcheck.sh` gọi `https://127.0.0.1:6443/healthz` qua HAProxy nội bộ; lỗi health check làm giảm priority và chuyển VIP sang node standby.
+* **HA control plane:** `kubeadm init --control-plane-endpoint=<endpoint>:<port>` và `--apiserver-cert-extra-sans` tự động gồm endpoint + VIP; các control plane phụ join qua LB.
+* **Single-master:** để `k8s_api_lb_enabled: false`, `k8s_control_plane_endpoint: ""` như cũ.
+
+---
+
+## 4. Biến cấu hình (Role Variables)
+
+Toàn bộ giá trị mặc định được định nghĩa trong `defaults/main.yml`.
 
 ### Cấu hình lõi & Container Runtime
 
 | Tên biến | Mặc định | Mô tả |
 | :--- | :--- | :--- |
-| `k8s_version` | `"1.37"` | Phiên bản nhánh Minor của Kubernetes (dùng để cấu hình repository). |
+| `k8s_version` | `"1.37"` | Phiên bản Minor của Kubernetes (cấu hình repository). |
 | `k8s_patch_version` | `"1.37.4-1.1"` | Phiên bản gói chi tiết cho `kubelet`, `kubeadm`, `kubectl`. |
 | `k8s_cluster_name` | `"k8s-cluster"` | Tên định danh của cụm Kubernetes. |
 | `k8s_pod_subnet` | `"10.244.0.0/16"` | Dải mạng CIDR cấp phát cho Pod. |
 | `k8s_service_subnet` | `"10.96.0.0/12"` | Dải mạng CIDR cấp phát cho Kubernetes Service. |
-| `k8s_control_plane_endpoint` | `""` | Địa chỉ IP/Domain của LoadBalancer (bắt buộc điền nếu chạy nhiều Master HA). |
-| `k8s_containerd_version` | `"2.4.*"` | Phiên bản containerd runtime. |
+| `k8s_control_plane_endpoint` | `""` | Hostname/IP (không kèm port) của API Load Balancer. Bắt buộc khi HA hoặc bật API LB. |
+| `k8s_control_plane_endpoint_port` | `6443` | Port API server/LB. |
+| `k8s_apiserver_cert_extra_sans` | `{{ cert_extra_sans \| default([]) }}` | Danh sách SAN bổ sung cho kube-apiserver certificate. |
 | `k8s_systemd_cgroup` | `true` | Bật `SystemdCgroup = true` trong cấu hình `containerd`. |
+| `k8s_selinux_state` | `"permissive"` | SELinux state trên RedHat family. |
+| `k8s_kubeconfig_distribute_user` | `false` | Copy `admin.conf` sang user non-root (`~/.kube/config`). |
+
+### API Load Balancer (HAProxy + Keepalived)
+
+| Tên biến | Mặc định | Mô tả |
+| :--- | :--- | :--- |
+| `k8s_api_lb_enabled` | `false` | Bật/tắt quản lý API LB bởi role. |
+| `k8s_api_lb_mode` | `"haproxy_keepalived"` | `haproxy_keepalived` hoặc `external`. |
+| `k8s_api_lb_group` | `"k8s_loadbalancers"` | Group node LB (>= 2 node); được phép co-located trên `k8s_masters`. |
+| `k8s_api_lb_vip` | `""` | VIP IPv4 không kèm prefix (ví dụ `10.0.1.20`). |
+| `k8s_api_lb_vip_prefixlen` | `24` | Prefix length cho VIP trong Keepalived. |
+| `k8s_api_lb_backend_port` | `6443` | Port kube-apiserver trên control plane (backend HAProxy). |
+| `k8s_api_lb_interface` | interface cùng subnet với VIP (fallback `default_ipv4`) | Interface gắn VIP/VRRP. |
+| `k8s_api_lb_router_id` | `{{ inventory_hostname }}` | `router_id` trong `global_defs`. |
+| `k8s_api_lb_vrrp_instance_name` | `"VI_K8S_API"` | Tên block `vrrp_instance`. |
+| `k8s_api_lb_vrrp_virtual_router_id` | `61` | VRRP VRID (1–255, không trùng instance khác). |
+| `k8s_api_lb_vrrp_auth_pass` | `{{ vault_k8s_api_lb_vrrp_auth_pass \| default('') }}` | Password VRRP (vault, tối đa 8 ký tự). |
+| `k8s_api_lb_priority_base` / `k8s_api_lb_priority` | `110` / tự tính | Priority Keepalived theo thứ tự node trong group. |
+| `k8s_api_lb_state` | node đầu `MASTER`, còn lại `BACKUP` | Trạng thái VRRP ban đầu. |
+| `k8s_api_lb_nopreempt` | `false` | Bật `nopreempt`. |
+| `k8s_api_lb_unicast_peers` | `[]` | Danh sách IP peer khi dùng VRRP unicast. |
+| `k8s_api_lb_balance_algorithm` | `"roundrobin"` | Thuật toán HAProxy backend. |
+| `k8s_api_lb_backend_check_interval` | `3` | Chu kỳ health check backend (giây). |
+| `k8s_api_lb_healthcheck_*` | `enabled: true`, `interval: 2`, `weight: -40` | Cấu hình script health check Keepalived. |
 
 ### Mạng CNI & Hệ thống
 
 | Tên biến | Mặc định | Mô tả |
 | :--- | :--- | :--- |
-| `k8s_cni_plugin` | `"cilium"` | Plugin mạng CNI sử dụng (`cilium`, `calico`, hoặc `flannel`). |
-| `k8s_cilium_version` | `"1.20.5"` | Phiên bản Cilium CNI (khi `k8s_cni_plugin: cilium`). |
-| `k8s_calico_version` | `"v3.33.0"` | Phiên bản Calico CNI (khi `k8s_cni_plugin: calico`). |
-| `k8s_disable_swap` | `true` | Tự động tắt Swap và comment dòng swap trong `/etc/fstab`. |
-| `k8s_disable_firewall` | `true` | Tự động dừng và vô hiệu hóa `ufw` (Debian) hoặc `firewalld` (RedHat). |
-| `k8s_kernel_modules` | `['overlay', 'br_netfilter']` | Danh sách kernel modules cần nạp tự động khi khởi động. |
-| `k8s_sysctl_params` | *(dict)* | Các tham số định tuyến IPv4/bridge truyền vào `/etc/sysctl.d/99-kubernetes-cri.conf`. |
+| `k8s_cni_plugin` | `"flannel"` | Plugin mạng CNI (`cilium`, `calico`, `flannel`). |
+| `k8s_cilium_version` | `"1.20.5"` | Phiên bản Cilium CNI. |
+| `k8s_calico_version` | `"v3.33.0"` | Phiên bản Calico CNI. |
+| `k8s_calico_ip_autodetect` | `""` | `IP_AUTODETECTION_METHOD` cho Calico (rỗng = tự dò). |
+| `k8s_disable_swap` | `true` | Tắt Swap và comment dòng swap trong `/etc/fstab`. |
+| `k8s_disable_firewall` | `true` | Dừng và vô hiệu hóa `ufw`/`firewalld`. |
+| `k8s_kernel_modules` | `['overlay', 'br_netfilter']` | Kernel modules nạp khi boot. |
+| `k8s_sysctl_params` | *(dict)* | Tham số sysctl cho Kubernetes networking. |
 
-### Cluster Addons
+### Cluster Addons & Backup
 
 | Tên biến | Mặc định | Mô tả |
 | :--- | :--- | :--- |
-| `k8s_addons.metrics_server` | `true` | Cài đặt Metrics Server (hỗ trợ `kubectl top` và HPA). |
-| `k8s_addons.ingress_nginx` | `true` | Cài đặt NGINX Ingress Controller. |
-| `k8s_addons.cert_manager` | `false` | Cài đặt Cert-Manager quản lý chứng chỉ TLS tự động. |
-| `k8s_addons.metallb` | `false` | Cài đặt MetalLB cung cấp dịch vụ `LoadBalancer` cho hạ tầng Bare-Metal. |
-| `k8s_addons.longhorn` | `false` | Cài đặt Longhorn Distributed Block Storage (tự động cài `open-iscsi` trên Worker). |
-| `k8s_metallb_ip_range` | `"192.168.1.240-192.168.1.250"` | Dải IP LAN cấp cho MetalLB `IPAddressPool`. |
+| `k8s_addons.metrics_server` | `false` | Chưa implement — bật sẽ fail fast ở preflight. |
+| `k8s_addons.ingress_nginx` | `false` | Chưa implement — bật sẽ fail fast ở preflight. |
+| `k8s_addons.cert_manager` | `false` | Chưa implement — bật sẽ fail fast ở preflight. |
+| `k8s_addons.metallb` | `false` | Chưa implement — bật sẽ fail fast ở preflight. |
+| `k8s_addons.longhorn` | `false` | Chưa implement — bật sẽ fail fast ở preflight. |
+| `k8s_addons.etcd_backup` | `false` | Bật CronJob backup etcd lên S3/MinIO. |
+| `k8s_etcd_s3_access_key` | `{{ vault_k8s_etcd_s3_access_key }}` | Vault secret. |
+| `k8s_etcd_s3_secret_key` | `{{ vault_k8s_etcd_s3_secret_key }}` | Vault secret. |
+| `k8s_etcd_s3_bucket` | `"k8s-etcd-backups"` | Bucket đích. |
+| `k8s_etcd_s3_endpoint` | `"https://amazonaws.com"` | Endpoint S3/MinIO. |
+
+### Biến Vault cần khai báo (khi dùng tính năng tương ứng)
+
+```yaml
+# inventories/<env>/group_vars/vault.yml (mã hóa bằng ansible-vault)
+vault_k8s_api_lb_vrrp_auth_pass: "VrrpK8s!"   # tối đa 8 ký tự
+vault_k8s_etcd_s3_access_key: "..."           # khi bật etcd_backup
+vault_k8s_etcd_s3_secret_key: "..."           # khi bật etcd_backup
+```
 
 ---
 
-## 4. Ví dụ sử dụng (Example Playbook)
+## 5. Ví dụ sử dụng (HA Control Plane + API LB)
 
 ```yaml
 ---
-- name: Deploy Kubernetes Cluster
-  hosts: k8s_cluster
+- name: Deploy Production Kubernetes Cluster with API LB
+  hosts: k8s_cluster:k8s_loadbalancers
   become: true
+  gather_facts: true
+
   vars:
     k8s_version: "1.37"
     k8s_patch_version: "1.37.4-1.1"
-    k8s_cni_plugin: "cilium"
-    k8s_addons:
-      metrics_server: true
-      metallb: true
-      ingress_nginx: true
-      cert_manager: true
-      longhorn: false
-    k8s_metallb_ip_range: "192.168.1.240-192.168.1.250"
+    k8s_pod_subnet: "10.244.0.0/16"
+    k8s_service_subnet: "10.96.0.0/12"
+    k8s_cni_plugin: "calico"
+
+    # Endpoint = VIP của API LB (hoặc DNS trỏ về VIP)
+    k8s_control_plane_endpoint: "10.0.1.20"
+    k8s_control_plane_endpoint_port: 6443
+
+    k8s_api_lb_enabled: true
+    k8s_api_lb_mode: "haproxy_keepalived"
+    k8s_api_lb_group: "k8s_loadbalancers"
+    k8s_api_lb_vip: "10.0.1.20"
+    k8s_api_lb_vip_prefixlen: 24
 
   roles:
     - role: kubernetes
@@ -115,43 +205,49 @@ Toàn bộ giá trị mặc định được định nghĩa trong `defaults/main
 
 ---
 
-## 5. Danh sách Tags hỗ trợ
-
-Bạn có thể sử dụng tham số `--tags` để chạy từng phân hệ độc lập khi bảo trì hoặc mở rộng cụm:
+## 6. Danh sách Tags hỗ trợ
 
 | Tag | Phạm vi thực thi |
 | :--- | :--- |
-| `common` | Chuẩn bị OS, sysctl, containerd và cài đặt gói Kubernetes trên toàn bộ node. |
+| `always` / `preflight` | Validate biến, endpoint HA, cấu hình API LB, vault, addons. |
+| `common` | Chuẩn bị OS, sysctl, containerd và cài đặt gói Kubernetes. |
 | `os` | Chỉ cấu hình repository và gói phụ thuộc hệ điều hành. |
-| `system` | Chỉ cấu hình tắt swap, kernel modules, sysctl và firewall. |
-| `containerd` | Chỉ cài đặt và cấu hình `containerd`. |
-| `packages` | Chỉ cài đặt và khóa phiên bản `kubelet`, `kubeadm`, `kubectl`. |
-| `control_plane` | Khởi tạo cluster, cấu hình `kubeconfig`, cài CNI và join Master phụ. |
-| `cni` | Chỉ cài đặt hoặc cập nhật plugin mạng CNI. |
-| `worker` | Nối các Worker node mới vào cụm và gắn nhãn role. |
-| `addons` | Triển khai toàn bộ các Addons được bật trong `k8s_addons`. |
-| `verify` | Kiểm tra trạng thái Ready của toàn bộ Node và System Pods. |
+| `system` | Tắt swap, kernel modules, sysctl và firewall. |
+| `containerd` | Cài đặt và cấu hình `containerd`. |
+| `packages` | Cài đặt và khóa phiên bản `kubelet`, `kubeadm`, `kubectl`. |
+| `loadbalancer` / `k8s_api_lb` | Cài đặt, cấu hình HAProxy + Keepalived và service trên node LB. |
+| `control_plane` | Khởi tạo cluster, kubeconfig, CNI và join Master phụ. |
+| `cni` | Cài đặt/cập nhật plugin mạng CNI. |
+| `worker` | Join Worker node mới vào cụm và gắn nhãn role. |
+| `addons` | Triển khai các Addons được bật trong `k8s_addons`. |
+| `verify` | Kiểm tra Node Ready, CoreDNS và API `/healthz` qua endpoint/LB. |
 
 **Ví dụ chạy theo tag:**
 
 ```bash
-# Thêm worker node mới vào cụm đã chạy sẵn
-ansible-playbook playbooks/site.yml --limit k8s-worker-04 --tags common,worker
+# Cấu hình lại riêng API LB
+ansible-playbook -i inventories/production/hosts playbooks/kubernetes_setup.yml \
+  --tags loadbalancer
 
-# Chỉ triển khai bổ sung Addons
-ansible-playbook playbooks/site.yml --tags addons
+# Kiểm tra sức khỏe cụm và API qua LB
+ansible-playbook -i inventories/production/hosts playbooks/kubernetes_setup.yml \
+  --tags verify
 
-# Kiểm tra lại sức khỏe toàn bộ cụm
-ansible-playbook playbooks/site.yml --tags verify
-
-# Xóa sạch cụm cũ khi cần cài lại từ đầu (có bước hỏi xác nhận 'yes')
-ansible-playbook playbooks/reset.yml
-
-# Nâng cấp phiên bản Kubernetes không gián đoạn dịch vụ
-ansible-playbook playbooks/upgrade.yml -e "k8s_target_minor=1.37 k8s_target_patch=1.37.5-1.1"
-
-# Cách sử dụng khi cần khôi phục dữ liệu
-ansible-playbook playbooks/restore_etcd.yml -e "local_snapshot_path=./backups/etcd/etcd-snapshot-20261212T020000.db"
-
-
+# Dry-run toàn bộ
+ansible-playbook -i inventories/production/hosts playbooks/kubernetes_setup.yml \
+  --check --diff --vault-password-file .vault_pass
 ```
+
+---
+
+## 7. Ghi chú & [MISSING] cần xác nhận trước production
+
+* `[MISSING]` Phiên bản Kubernetes/containerd/Flannel/etcd-backup image khả dụng trên mirror nội bộ; các URL repo đã chuẩn hóa `pkgs.k8s.io`/Docker CE nhưng cần xác nhận truy cập mạng.
+* `[MISSING]` VIP, subnet/prefixlen và interface VRRP thực tế của môi trường production (không có trong inventory hiện tại).
+* `[MISSING]` Inventory production chưa có group `k8s_loadbalancers` với >= 2 node. Staging đã khai báo `k8s_loadbalancers` **co-located trên `k8s-master-1`/`k8s-master-2`**, VIP `192.168.56.10`, endpoint `192.168.56.10:8443` (backend kube-apiserver `6443`).
+* `[MISSING]` Khai báo `vault_k8s_api_lb_vrrp_auth_pass` (tối đa 8 ký tự) trong `inventories/<env>/group_vars/vault.yml`; playbook staging đang fallback `ChangeMe` cho lab.
+* `[MISSING]` Endpoint S3/MinIO, bucket và credentials cho etcd backup (khai báo qua Vault).
+* `[MISSING]` Giá trị `k8s_calico_ip_autodetect` phù hợp NIC production (mặc định để Calico tự dò).
+* `[MISSING]` Chính sách firewall/SELinux: role mặc định tắt firewall (`k8s_disable_firewall: true`) và SELinux permissive; nếu bật firewall cần tự mở port K8s/LB (6443/tcp, 2379-2380/tcp, 10250/tcp, VRRP 112/udp...).
+* Các addon `metrics_server`, `ingress_nginx`, `cert_manager`, `metallb`, `longhorn` hiện **chưa được implement** (file task rỗng) và sẽ fail fast ở preflight nếu bật.
+* Biến cũ trong `inventories/*/group_vars/k8s_cluster.yml` (`control_plane_endpoint`, `cni`, `kubernetes_version`...) **không được role hiện tại sử dụng** — cần migration sang `k8s_*`.

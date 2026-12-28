@@ -1,0 +1,29 @@
+---
+- name: "Kubernetes | API LB | Install HAProxy, Keepalived and curl"
+  ansible.builtin.package:
+    name:
+      - haproxy
+      - keepalived
+      - curl
+    state: present
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_install]
+
+- name: "Kubernetes | API LB | Install SELinux policy tools (RedHat)"
+  ansible.builtin.dnf:
+    name:
+      - policycoreutils-python-utils
+      - python3-libselinux
+    state: present
+  when: ansible_facts['os_family'] == 'RedHat'
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_install]
+
+- name: "Kubernetes | API LB | Label HAProxy API port for SELinux"
+  community.general.seport:
+    ports: "{{ k8s_control_plane_endpoint_port }}"
+    proto: tcp
+    setype: http_port_t
+    state: present
+  when:
+    - ansible_facts['os_family'] == 'RedHat'
+    - ansible_facts.get('selinux', {}).get('status', 'disabled') == 'enabled'
+  tags: [loadbalancer, k8s_api_lb, k8s_api_lb_install]

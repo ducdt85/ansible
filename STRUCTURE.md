@@ -2,6 +2,7 @@
 ├── ansible.cfg
 ├── ansible-docker.sh
 ├── CLAUDE.md
+├── DAILY.md
 ├── Dockerfile
 ├── docs
 │   ├── ANSIBLE_AUDIT.md
@@ -24,19 +25,40 @@
 │       │   ├── all.yml
 │       │   ├── databases.yml
 │       │   ├── k8s_cluster.yml
+│       │   ├── kafka.yml
 │       │   ├── loadbalancers.yml
 │       │   ├── minio_cluster.yml
+│       │   ├── rabbitmq.yml
+│       │   ├── redis_sentinel.yml
 │       │   └── vault.yml
 │       ├── hosts
 │       └── host_vars
+│           ├── kafka-01.yml
+│           ├── kafka-02.yml
+│           ├── kafka-03.yml
 │           ├── minio-01.yml
-│           └── minio-02.yml
+│           ├── minio-02.yml
+│           ├── rabbitmq-01.yml
+│           ├── rabbitmq-02.yml
+│           ├── rabbitmq-03.yml
+│           ├── redis-01.yml
+│           ├── redis-02.yml
+│           └── redis-03.yml
+├── logs
+│   └── claude_worker
+│       ├── issue_1_20261217_204501.json
+│       ├── issue_1_20261217_205402.json
+│       ├── issue_1_20261217_210602.json
+│       ├── issue_3_20261217_212404.json
+│       └── issue_3_20261218_212403.json
+├── Note.md
 ├── playbooks
 │   ├── configure-db.yml
 │   ├── deploy-web.yml
 │   ├── k8s_deploy_by_helm.yml
 │   ├── k8s_metallb.yml
 │   ├── k8s_promtheus.yml
+│   ├── kafka.yml
 │   ├── keepalived.yml
 │   ├── kubernetes_etcd_backup.yml
 │   ├── kubernetes_reset.yml
@@ -45,7 +67,10 @@
 │   ├── kubernetes_upgrade.yml
 │   ├── loadbalancer.yml
 │   ├── minio.yml
+│   ├── rabbitmq.yml
+│   ├── redis_sentinel.yml
 │   └── site.yml
+├── PROXY_AI.md
 ├── README.md
 ├── requirements.yml
 ├── roles
@@ -153,6 +178,26 @@
 │   │   │   └── main.yml
 │   │   └── vars
 │   │       └── main.yml
+│   ├── kafka
+│   │   ├── defaults
+│   │   │   └── main.yml
+│   │   ├── handlers
+│   │   │   └── main.yml
+│   │   ├── meta
+│   │   │   └── main.yml
+│   │   ├── tasks
+│   │   │   ├── cluster_id.yml
+│   │   │   ├── configure.yml
+│   │   │   ├── install.yml
+│   │   │   ├── main.yml
+│   │   │   ├── preflight.yml
+│   │   │   ├── service.yml
+│   │   │   ├── storage.yml
+│   │   │   ├── sysctl.yml
+│   │   │   └── verify.yml
+│   │   └── templates
+│   │       ├── kafka.service.j2
+│   │       └── server.properties.j2
 │   ├── keepalived
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -166,6 +211,18 @@
 │   │   │   └── main.yml
 │   │   └── templates
 │   │       └── keepalived.cfg.j2
+│   ├── kube_prometheus_stack
+│   │   ├── defaults
+│   │   │   └── main.yml
+│   │   ├── meta
+│   │   │   └── main.yml
+│   │   ├── tasks
+│   │   │   ├── install.yml
+│   │   │   └── main.yml
+│   │   ├── templates
+│   │   │   └── values.yaml.j2
+│   │   └── vars
+│   │       └── main.yml
 │   ├── kubernetes
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -175,130 +232,44 @@
 │   │   │   └── main.yml
 │   │   ├── README.md
 │   │   ├── STRUCTURE.md
-│   │   └── tasks
-│   │       ├── addons
-│   │       │   ├── cert_manager.yml
-│   │       │   ├── etcd_backup.yml
-│   │       │   ├── longhorn.yml
-│   │       │   ├── main.yml
-│   │       │   ├── metallb.yml
-│   │       │   ├── metrics_server.yml
-│   │       │   └── nginx_ingress.yml
-│   │       ├── common
-│   │       │   ├── containerd.yml
-│   │       │   ├── kubernetes.yml
-│   │       │   ├── main.yml
-│   │       │   ├── os_debian.yml
-│   │       │   ├── os_redhat.yml
-│   │       │   └── system.yml
-│   │       ├── control_plane
-│   │       │   ├── cni.yml
-│   │       │   ├── init.yml
-│   │       │   ├── join.yml
-│   │       │   ├── kubeconfig.yml
-│   │       │   └── main.yml
-│   │       ├── main.yml
-│   │       ├── verify.yml
-│   │       └── worker
-│   │           ├── join.yml
-│   │           └── main.yml
-│   ├── kubernetes_bk
-│   │   ├── addons
-│   │   │   ├── cert_manager
-│   │   │   │   ├── meta
-│   │   │   │   │   └── main.yml
-│   │   │   │   └── tasks
-│   │   │   │       └── main.yml
-│   │   │   ├── longhorn
-│   │   │   │   ├── meta
-│   │   │   │   │   └── main.yml
-│   │   │   │   └── tasks
-│   │   │   │       └── main.yml
-│   │   │   ├── metallb
-│   │   │   │   ├── meta
-│   │   │   │   │   └── main.yml
-│   │   │   │   └── tasks
-│   │   │   │       └── main.yml
-│   │   │   ├── metrics_server
-│   │   │   │   ├── meta
-│   │   │   │   │   └── main.yml
-│   │   │   │   └── tasks
-│   │   │   │       └── main.yml
-│   │   │   └── nginx_ingress
-│   │   │       ├── meta
-│   │   │       │   └── main.yml
-│   │   │       └── tasks
-│   │   │           └── main.yml
-│   │   ├── common
-│   │   │   ├── defaults
+│   │   ├── tasks
+│   │   │   ├── addons
+│   │   │   │   ├── cert_manager.yml
+│   │   │   │   ├── etcd_backup.yml
+│   │   │   │   ├── longhorn.yml
+│   │   │   │   ├── main.yml
+│   │   │   │   ├── metallb.yml
+│   │   │   │   ├── metrics_server.yml
+│   │   │   │   └── nginx_ingress.yml
+│   │   │   ├── common
+│   │   │   │   ├── containerd.yml
+│   │   │   │   ├── kubernetes.yml
+│   │   │   │   ├── main.yml
+│   │   │   │   ├── os_debian.yml
+│   │   │   │   ├── os_redhat.yml
+│   │   │   │   └── system.yml
+│   │   │   ├── control_plane
+│   │   │   │   ├── cni.yml
+│   │   │   │   ├── init.yml
+│   │   │   │   ├── join.yml
+│   │   │   │   ├── kubeconfig.yml
 │   │   │   │   └── main.yml
-│   │   │   ├── handlers
-│   │   │   │   └── main.yml
-│   │   │   ├── meta
-│   │   │   │   └── main.yml
-│   │   │   └── tasks
-│   │   │       ├── Archlinux.yml
-│   │   │       ├── containerd.yml
-│   │   │       ├── Debian.yml
-│   │   │       ├── firewall.yml
-│   │   │       ├── kubelet.yml
-│   │   │       ├── packages.yml
-│   │   │       ├── RedHat.yml
-│   │   │       ├── setup.yml
-│   │   │       ├── Suse.yml
-│   │   │       └── sysctl.yml
-│   │   ├── control_plane
-│   │   │   ├── meta
-│   │   │   │   └── main.yml
-│   │   │   └── tasks
-│   │   │       ├── cni
-│   │   │       │   ├── calico.yml
-│   │   │       │   ├── cilium.yml
-│   │   │       │   ├── deploy.yml
-│   │   │       │   └── flannel.yml
-│   │   │       ├── init.yml
-│   │   │       ├── join_token.yml
+│   │   │   ├── loadbalancer
+│   │   │   │   ├── configure.yml
+│   │   │   │   ├── install.yml
+│   │   │   │   ├── main.yml
+│   │   │   │   └── service.yml
+│   │   │   ├── main.yml
+│   │   │   ├── preflight.yml
+│   │   │   ├── verify.yml
+│   │   │   └── worker
 │   │   │       ├── join.yml
-│   │   │       ├── kubeconfig.yml
-│   │   │       ├── labels_taints.yml
-│   │   │       ├── main.yml
-│   │   │       └── upload_config.yml
-│   │   ├── install
-│   │   │   ├── meta
-│   │   │   │   └── main.yml
-│   │   │   └── tasks
-│   │   │       ├── containerd.yml
-│   │   │       ├── firewall.yml
-│   │   │       ├── kubelet.yml
-│   │   │       ├── main.yml
-│   │   │       ├── packages.yml
-│   │   │       ├── setup.yml
-│   │   │       └── sysctl.yml
-│   │   ├── prerequisites
-│   │   │   ├── meta
-│   │   │   │   └── main.yml
-│   │   │   └── tasks
-│   │   │       ├── containerd.yml
-│   │   │       ├── firewall.yml
-│   │   │       ├── kubelet.yml
-│   │   │       ├── main.yml
-│   │   │       ├── packages.yml
-│   │   │       ├── setup.yml
-│   │   │       └── sysctl.yml
-│   │   ├── README.md
-│   │   ├── verify
-│   │   │   ├── meta
-│   │   │   │   └── main.yml
-│   │   │   ├── README.md
-│   │   │   └── tasks
 │   │   │       └── main.yml
-│   │   └── worker
-│   │       ├── meta
-│   │       │   └── main.yml
-│   │       └── tasks
-│   │           ├── join.yml
-│   │           ├── labels_taints.yml
-│   │           └── main.yml
+│   │   └── templates
+│   │       ├── etcd-backup-cronjob.yaml.j2
+│   │       ├── k8s-api-haproxy.cfg.j2
+│   │       ├── k8s-api-keepalived.conf.j2
+│   │       └── k8s-api-lb-healthcheck.sh.j2
 │   ├── loadbalancer
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -368,6 +339,46 @@
 │   │       ├── Debian.yml
 │   │       ├── main.yml
 │   │       └── Redhat.yml
+│   ├── rabbitmq
+│   │   ├── defaults
+│   │   │   └── main.yml
+│   │   ├── handlers
+│   │   │   └── main.yml
+│   │   ├── meta
+│   │   │   └── main.yml
+│   │   ├── tasks
+│   │   │   ├── admin_setup.yml
+│   │   │   ├── cluster_setup.yml
+│   │   │   ├── cluster.yml
+│   │   │   ├── configure.yml
+│   │   │   ├── install.yml
+│   │   │   ├── main.yml
+│   │   │   ├── preflight.yml
+│   │   │   ├── service.yml
+│   │   │   └── verify.yml
+│   │   └── templates
+│   │       ├── advanced.config.j2
+│   │       ├── rabbitmq-cluster.conf.j2
+│   │       └── rabbitmq.conf.j2
+│   ├── redis_sentinel
+│   │   ├── defaults
+│   │   │   └── main.yml
+│   │   ├── handlers
+│   │   │   └── main.yml
+│   │   ├── meta
+│   │   │   └── main.yml
+│   │   ├── tasks
+│   │   │   ├── configure_sentinel.yml
+│   │   │   ├── configure.yml
+│   │   │   ├── main.yml
+│   │   │   ├── service_sentinel.yml
+│   │   │   ├── service.yml
+│   │   │   ├── sysctl.yml
+│   │   │   ├── verify_sentinel.yml
+│   │   │   └── verify.yml
+│   │   └── templates
+│   │       ├── redis.conf.j2
+│   │       └── sentinel.conf.j2
 │   └── webserver
 │       ├── defaults
 │       │   └── main.yml
@@ -407,8 +418,14 @@
 │       │       └── www.conf.j2
 │       └── vars
 │           └── main.yml
+├── scripts
+│   └── daily_role_worker.sh
 ├── STRUCTURE.md
+├── todolist
+│   ├── create_issue.sh
+│   └── fix-ansible-role-rabbitmq.md
+├── Upgrade.md
 ├── vault.yml
 └── vault.yml.disabled
 
-136 directories, 276 files
+128 directories, 301 files

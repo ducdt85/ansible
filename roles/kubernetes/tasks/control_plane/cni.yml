@@ -1,4 +1,23 @@
 ---
+- name: Wait for Kubernetes API endpoint (through LB) to be healthy
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --show-error
+      - --fail
+      - --max-time
+      - "5"
+      - --cacert
+      - /etc/kubernetes/pki/ca.crt
+      - "https://{{ _k8s_verify_api_endpoint }}/healthz"
+  register: k8s_api_endpoint_health
+  until: k8s_api_endpoint_health.rc == 0
+  retries: 30
+  delay: 2
+  changed_when: false
+  check_mode: false
+
 # ==========================================
 # Option 1: Cilium (Recommended - eBPF)
 # ==========================================
@@ -20,17 +39,29 @@
 
     - name: Check if Cilium is already deployed in cluster
       ansible.builtin.command:
-        cmd: kubectl get daemonset cilium -n kube-system
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - daemonset
+          - cilium
+          - -n
+          - kube-system
       register: cilium_ds_check
       failed_when: false
       changed_when: false
+      check_mode: false
 
     - name: Install Cilium CNI into cluster (v{{ k8s_cilium_version }})
       ansible.builtin.command:
-        cmd: "cilium install --version {{ k8s_cilium_version }} --set ipam.operator.clusterPoolIPv4PodCIDRList={{ k8s_pod_subnet }}"
+        cmd: >-
+          cilium install --version {{ k8s_cilium_version }}
+          --set ipam.operator.clusterPoolIPv4PodCIDRList={{ k8s_pod_subnet }}
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
       when: cilium_ds_check.rc != 0
       register: cilium_install
-      changed_when: cilium_install.rc == 0
+      changed_when: (cilium_install.rc | default(1)) == 0
 
 # ==========================================
 # Option 2: Calico
@@ -38,32 +69,74 @@
 - name: Deploy Calico CNI (v{{ k8s_calico_version }})
   when: k8s_cni_plugin == 'calico'
   block:
-    - name: Download Calico manifest
+    - name: Download Calico release manifest
       ansible.builtin.get_url:
         url: "{{ cni_calico_url }}"
-        dest: /tmp/calico.yaml
+        dest: "/tmp/calico-{{ k8s_calico_version }}.yaml"
         mode: "0644"
 
-    - name: Set custom Pod CIDR in Calico manifest
-      ansible.builtin.replace:
-        path: /tmp/calico.yaml
-        regexp: '# - name: CALICO_IPV4POOL_CIDR\n\s+#   value: "192\.168\.0\.0/16"'
-        replace: |-
-          - name: CALICO_IPV4POOL_CIDR
-                        value: "{{ k8s_pod_subnet }}"
+    - name: Read Calico release manifest
+      ansible.builtin.slurp:
+        src: "/tmp/calico-{{ k8s_calico_version }}.yaml"
+      register: k8s_calico_manifest_raw
+
+    - name: Render Calico manifest with cluster Pod CIDR
+      ansible.builtin.copy:
+        dest: /tmp/calico.yaml
+        content: >-
+          {{
+            (k8s_calico_manifest_raw.content | b64decode)
+            | replace('# - name: CALICO_IPV4POOL_CIDR', '- name: CALICO_IPV4POOL_CIDR')
+            | replace('#   value: "192.168.0.0/16"', '  value: "' ~ k8s_pod_subnet ~ '"')
+          }}
+        mode: "0644"
 
     - name: Apply Calico manifest
       ansible.builtin.command:
-        cmd: kubectl apply -f /tmp/calico.yaml
-      register: calico_apply
-      changed_when: "'created' in calico_apply.stdout or 'configured' in calico_apply.stdout"
+        cmd: >-
+          kubectl --kubeconfig=/etc/kubernetes/admin.conf
+          apply -f /tmp/calico.yaml
+      register: k8s_calico_apply
+      changed_when: >-
+        'created' in k8s_calico_apply.stdout or
+        'configured' in k8s_calico_apply.stdout
 
-    - name: Set Calico IP autodetection method (for multi-NIC / Vagrant VMs)
+    - name: Read current Calico IP autodetection method
       ansible.builtin.command:
-        cmd: "kubectl set env daemonset/calico-node -n kube-system IP_AUTODETECTION_METHOD={{ k8s_calico_ip_autodetect }}"
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - daemonset
+          - calico-node
+          - -n
+          - kube-system
+          - -o
+          - 'jsonpath={.spec.template.spec.containers[?(@.name=="calico-node")].env[?(@.name=="IP_AUTODETECTION_METHOD")].value}'
+      register: k8s_calico_autodetect_current
+      failed_when: false
+      changed_when: false
+      check_mode: false
       when: k8s_calico_ip_autodetect | default('') | length > 0
-      changed_when: true
 
+    - name: Set Calico IP autodetection method
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - set
+          - env
+          - daemonset/calico-node
+          - -n
+          - kube-system
+          - "IP_AUTODETECTION_METHOD={{ k8s_calico_ip_autodetect }}"
+      when:
+        - not ansible_check_mode
+        - k8s_calico_ip_autodetect | default('') | length > 0
+        - >-
+          (k8s_calico_autodetect_current.stdout | default('') | trim)
+          != k8s_calico_ip_autodetect
+      changed_when: true
 
 # ==========================================
 # Option 3: Flannel
@@ -71,28 +144,44 @@
 - name: Deploy Flannel CNI
   when: k8s_cni_plugin == 'flannel'
   block:
-    - name: Download Flannel manifest
+    - name: Download Flannel release manifest
       ansible.builtin.get_url:
         url: "{{ cni_flannel_url }}"
-        dest: /tmp/kube-flannel.yml
+        dest: /tmp/kube-flannel-upstream.yml
         mode: "0644"
 
-    - name: Update Pod CIDR in Flannel manifest
-      ansible.builtin.replace:
-        path: /tmp/kube-flannel.yml
-        regexp: '"Network":\s*"10\.244\.0\.0/16"'
-        replace: '"Network": "{{ k8s_pod_subnet }}"'
+    - name: Read Flannel release manifest
+      ansible.builtin.slurp:
+        src: /tmp/kube-flannel-upstream.yml
+      register: k8s_flannel_manifest_raw
+
+    - name: Render Flannel manifest with cluster Pod CIDR
+      ansible.builtin.copy:
+        dest: /tmp/kube-flannel.yml
+        content: >-
+          {{
+            (k8s_flannel_manifest_raw.content | b64decode)
+            | replace('"Network": "10.244.0.0/16"', '"Network": "' ~ k8s_pod_subnet ~ '"')
+          }}
+        mode: "0644"
 
     - name: Apply Flannel manifest
       ansible.builtin.command:
-        cmd: kubectl apply -f /tmp/kube-flannel.yml
-      register: flannel_apply
-      changed_when: "'created' in flannel_apply.stdout or 'configured' in flannel_apply.stdout"
+        cmd: >-
+          kubectl --kubeconfig=/etc/kubernetes/admin.conf
+          apply -f /tmp/kube-flannel.yml
+      register: k8s_flannel_apply
+      changed_when: >-
+        'created' in k8s_flannel_apply.stdout or
+        'configured' in k8s_flannel_apply.stdout
 
 # ==========================================
 # Wait for Control Plane Node Ready
 # ==========================================
 - name: Wait until first control plane node status becomes Ready
   ansible.builtin.command:
-    cmd: "kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=180s"
+    cmd: >-
+      kubectl --kubeconfig=/etc/kubernetes/admin.conf
+      wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=600s
   changed_when: false
+  check_mode: false

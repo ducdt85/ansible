@@ -1,17 +1,54 @@
-- name: 1. Prepare all nodes (OS, Containerd, Kubeadm/Kubelet)
+---
+- name: 0. Validate cluster and API load balancer configuration
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [preflight, always]
+
+- name: 1. Prepare all Kubernetes nodes (OS, Containerd, Kubeadm/Kubelet)
   ansible.builtin.include_tasks: common/main.yml
+  when:
+    - "'k8s_masters' in group_names or 'k8s_workers' in group_names"
+  tags: [common]
 
-- name: 2. Setup Control Plane
+- name: 2. Configure Kubernetes API load balancer (HAProxy + Keepalived)
+  ansible.builtin.include_tasks: loadbalancer/main.yml
+  when:
+    - k8s_api_lb_enabled | bool
+    - k8s_api_lb_mode == 'haproxy_keepalived'
+    - inventory_hostname in groups.get(k8s_api_lb_group, [])
+  tags: [loadbalancer, k8s_api_lb]
+
+- name: 2b. Apply load balancer configuration immediately before control plane init
+  ansible.builtin.meta: flush_handlers
+  when:
+    - k8s_api_lb_enabled | bool
+    - k8s_api_lb_mode == 'haproxy_keepalived'
+    - inventory_hostname in groups.get(k8s_api_lb_group, [])
+  tags: [loadbalancer, k8s_api_lb]
+
+- name: 3. Setup Control Plane
   ansible.builtin.include_tasks: control_plane/main.yml
-  when: "'k8s_masters' in group_names"
+  when:
+    - "'k8s_masters' in group_names"
+    - not (ansible_check_mode and not (_k8s_tool_present.kubeadm | default(false)))
+  tags: [control_plane]
 
-- name: 3. Join Worker Nodes
+- name: 4. Join Worker Nodes
   ansible.builtin.include_tasks: worker/main.yml
-  when: "'k8s_workers' in group_names"
+  when:
+    - "'k8s_workers' in group_names"
+    - not (ansible_check_mode and not (_k8s_tool_present.kubeadm | default(false)))
+  tags: [worker]
 
-- name: 4. Deploy Addons & Verify Cluster
-  ansible.builtin.include_tasks: "{{ item }}"
-  loop:
-    - addons/main.yml
-    - verify.yml
-  when: inventory_hostname == groups['k8s_masters'][0]
+- name: 5. Deploy cluster addons
+  ansible.builtin.include_tasks: addons/main.yml
+  when:
+    - inventory_hostname == groups['k8s_masters'][0]
+    - not (ansible_check_mode and not (_k8s_tool_present.kubeadm | default(false)))
+  tags: [addons]
+
+- name: 6. Verify cluster
+  ansible.builtin.include_tasks: verify.yml
+  when:
+    - inventory_hostname == groups['k8s_masters'][0]
+    - not (ansible_check_mode and not (_k8s_tool_present.kubeadm | default(false)))
+  tags: [verify]

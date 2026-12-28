@@ -1,0 +1,43 @@
+# ============================================================
+# {{ ansible_managed }}
+# HAProxy TCP passthrough cho Kubernetes API server (port {{ k8s_control_plane_endpoint_port }})
+# ============================================================
+
+global
+    log /dev/log local0
+    log /dev/log local1 notice
+    chroot /var/lib/haproxy
+    stats socket /run/haproxy/admin.sock mode 660 level admin expose-fd listeners
+    stats timeout 30s
+    user haproxy
+    group haproxy
+    daemon
+    maxconn {{ k8s_api_lb_maxconn | default(20000) }}
+
+defaults
+    log global
+    mode tcp
+    option tcplog
+    option dontlognull
+    option redispatch
+    retries 3
+    timeout connect {{ k8s_api_lb_timeout_connect | default('5s') }}
+    timeout client {{ k8s_api_lb_timeout_client | default('50s') }}
+    timeout server {{ k8s_api_lb_timeout_server | default('50s') }}
+    timeout check {{ k8s_api_lb_timeout_check | default('5s') }}
+
+frontend k8s_api_frontend
+    bind *:{{ k8s_control_plane_endpoint_port | default(6443) }}
+    mode tcp
+    option tcplog
+    default_backend k8s_api_backend
+
+backend k8s_api_backend
+    mode tcp
+    balance {{ k8s_api_lb_balance_algorithm | default('roundrobin') }}
+    option tcp-check
+    tcp-check connect port {{ k8s_api_lb_backend_port | default(6443) }} ssl
+    default-server inter {{ k8s_api_lb_backend_check_interval | default(3) }}s rise {{ k8s_api_lb_backend_check_rise | default(2) }} fall {{ k8s_api_lb_backend_check_fall | default(3) }}
+{% for host in groups['k8s_masters'] %}
+    server {{ host | replace('.', '-') }} {{ hostvars[host]['ansible_host'] | default(host) }}:{{ k8s_api_lb_backend_port | default(6443) }} check verify none
+{% endfor %}

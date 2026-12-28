@@ -1,6 +1,7 @@
 ---
 - name: Deploy Production Kubernetes Cluster
-  hosts: k8s_cluster
+  # Chứa cả k8s_loadbalancers để cấu hình HAProxy/Keepalived trên k8s-master-1/2
+  hosts: k8s_cluster:k8s_loadbalancers
   become: true
   gather_facts: true
 
@@ -10,19 +11,43 @@
     k8s_patch_version: "1.37.4-1.1"
     k8s_pod_subnet: "10.244.0.0/16"
     k8s_service_subnet: "10.96.0.0/12"
-    # Điền IP/Domain LoadBalancer (HAProxy/Keepalived/AWS NLB) nếu có nhiều hơn 1 Master
-    k8s_control_plane_endpoint: ""
+
+    # API endpoint = VIP của HAProxy + Keepalived.
+    # LB co-located trên k8s-master-1/2 nên dùng port 8443 ở frontend
+    # để không xung đột kube-apiserver :6443 trên cùng node.
+    k8s_control_plane_endpoint: "192.168.56.10"
+    k8s_control_plane_endpoint_port: 8443
+
+    # Kubernetes API Load Balancer (HAProxy TCP passthrough + Keepalived VIP)
+    k8s_api_lb_enabled: true
+    k8s_api_lb_mode: "haproxy_keepalived"
+    k8s_api_lb_group: "k8s_loadbalancers"
+    k8s_api_lb_vip: "192.168.56.10"
+    k8s_api_lb_vip_prefixlen: 24
+    # Port kube-apiserver trên các master (kubeadm default)
+    k8s_api_lb_backend_port: 6443
+    # VRRP auth pass lấy từ Ansible Vault; fallback cho lab staging
+    k8s_api_lb_vrrp_auth_pass: "{{ vault_k8s_api_lb_vrrp_auth_pass | default('ChangeMe') }}"
+
+    # Extra SANs cho kube-apiserver cert (endpoint + VIP được tự thêm)
+    k8s_apiserver_cert_extra_sans:
+      - "k8s-master-1"
+      - "k8s-master-2"
+      - "192.168.56.11"
+      - "192.168.56.12"
 
     # Chọn CNI Plugin: cilium | calico | flannel
     k8s_cni_plugin: "calico"
 
     k8s_cilium_version: "1.20.5"
     k8s_calico_version: "v3.33.0"
-    k8s_calico_ip_autodetect: "cidr=192.168.121.0/24"
+    k8s_calico_ip_autodetect: "cidr=192.168.56.0/24"
 
     cni_flannel_url: "https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml"
     cni_calico_url: "https://raw.githubusercontent.com/projectcalico/calico/{{ k8s_calico_version }}/manifests/calico.yaml"
-    cni_cilium_url: "https://github.com{{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }}.tar.gz"
+    cni_cilium_url: >-
+      https://github.com/cilium/cilium-cli/releases/latest/download/cilium-linux-{{
+      'amd64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' }}.tar.gz
 
     # Bật/tắt các Addons đi kèm
     k8s_addons:
@@ -31,6 +56,7 @@
       ingress_nginx: false
       cert_manager: false
       longhorn: false
+      etcd_backup: false
 
     # Dải IP cấp cho MetalLB (khớp với dải LAN nội bộ của bạn)
     k8s_metallb_ip_range: "192.168.1.240-192.168.1.250"
