@@ -1,19 +1,18 @@
-# Chặn tuyệt đối log worker và báo cáo cũ (nguyên nhân chính gây tràn context)
-logs/
+# Chặn toàn bộ báo cáo audit/refactoring cũ (rất dài và tốn token)
 docs/
 DAILY.md
 Note.md
 PROXY_AI.md
 Upgrade.md
 STRUCTURE.md
+roles/*/STRUCTURE.md
+roles/*/README.md
 
-# Chặn file môi trường & vault thật
+# Chặn vault và file nhạy cảm
 vault.yml
 vault.yml.disabled
 inventories/*/group_vars/vault.yml
 
-# Chặn file binary/cache nếu có
+# Chặn thư mục hệ thống
 .git/
-__pycache__/
 *.retry
-
