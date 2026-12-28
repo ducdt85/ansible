@@ -1,0 +1,19 @@
+# Chặn tuyệt đối log worker và báo cáo cũ (nguyên nhân chính gây tràn context)
+logs/
+docs/
+DAILY.md
+Note.md
+PROXY_AI.md
+Upgrade.md
+STRUCTURE.md
+
+# Chặn file môi trường & vault thật
+vault.yml
+vault.yml.disabled
+inventories/*/group_vars/vault.yml
+
+# Chặn file binary/cache nếu có
+.git/
+__pycache__/
+*.retry
+
