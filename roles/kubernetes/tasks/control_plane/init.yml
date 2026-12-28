@@ -15,9 +15,8 @@
       {% if k8s_control_plane_endpoint | length > 0 %}
       --control-plane-endpoint={{ _k8s_control_plane_endpoint_address }}
       --upload-certs
-      {% else %}
-      --apiserver-advertise-address={{ ansible_facts['default_ipv4']['address'] }}
       {% endif %}
+      --apiserver-advertise-address={{ k8s_node_ip }}
       {% if _k8s_apiserver_extra_sans | length > 0 %}
       --apiserver-cert-extra-sans={{ _k8s_apiserver_extra_sans | join(',') }}
       {% endif %}

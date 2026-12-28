@@ -6,6 +6,9 @@
 k8s_version: "1.37"
 k8s_patch_version: "1.37.4-1.1"
 k8s_cluster_name: "k8s-cluster"
+# IP quản lý của node dùng cho kube-apiserver advertise / kubelet node-ip.
+# Ưu tiên ansible_host trong inventory (tránh NIC NAT/DHCP thay đổi).
+k8s_node_ip: "{{ ansible_host | default(ansible_facts['default_ipv4']['address']) }}"
 k8s_pod_subnet: "10.244.0.0/16"
 k8s_service_subnet: "10.96.0.0/12"
 
@@ -124,10 +127,7 @@ _k8s_verify_api_endpoint: >-
   {{
     _k8s_control_plane_endpoint_address
     if k8s_control_plane_endpoint | length > 0
-    else (
-      ansible_facts['default_ipv4']['address']
-      ~ ':' ~ k8s_api_lb_backend_port
-    )
+    else (k8s_node_ip ~ ':' ~ k8s_api_lb_backend_port)
   }}
 _k8s_cluster_nodes: >-
   {{

@@ -5,6 +5,12 @@
   become: true
   gather_facts: true
 
+  pre_tasks:
+    # Force refresh facts: tránh dùng fact cache cũ khi VM đổi IP sau khi rebuild
+    - name: Refresh host facts
+      ansible.builtin.setup:
+      tags: [always]
+
   vars:
     # Phiên bản & Mạng cốt lõi
     k8s_version: "1.37"
