@@ -46,61 +46,118 @@
 │           └── redis-03.yml
 ├── Note.md
 ├── playbooks
+│   ├── apps
+│   │   └── webserver.yml
 │   ├── configure-db.yml
-│   ├── deploy-web.yml
+│   ├── infra
+│   │   ├── kafka.yml
+│   │   ├── keepalived.yml
+│   │   ├── minio.yml
+│   │   ├── rabbitmq.yml
+│   │   └── redis_sentinel.yml
 │   ├── k8s_deploy_by_helm.yml
 │   ├── k8s_metallb.yml
 │   ├── k8s_promtheus.yml
-│   ├── kafka.yml
-│   ├── keepalived.yml
 │   ├── kubernetes_etcd_backup.yml
 │   ├── kubernetes_reset.yml
 │   ├── kubernetes_restore_etcd.yml
 │   ├── kubernetes_setup.yml
 │   ├── kubernetes_upgrade.yml
-│   ├── loadbalancer.yml
-│   ├── minio.yml
-│   ├── rabbitmq.yml
-│   ├── redis_sentinel.yml
 │   └── site.yml
 ├── PROXY_AI.md
 ├── README.md
 ├── requirements.yml
 ├── roles
-│   ├── common
-│   │   ├── defaults
-│   │   │   └── main.yml
-│   │   ├── handlers
-│   │   │   └── main.yml
-│   │   ├── meta
-│   │   │   └── main.yml
-│   │   ├── README.md
-│   │   ├── tasks
-│   │   │   ├── Archlinux.yml
-│   │   │   ├── Debian.yml
-│   │   │   ├── deploy_user.yml
-│   │   │   ├── fail2ban.yml
-│   │   │   ├── firewall_firewalld.yml
-│   │   │   ├── firewall_nftables.yml
-│   │   │   ├── firewall_ufw.yml
-│   │   │   ├── firewall.yml
-│   │   │   ├── logrotate.yml
-│   │   │   ├── main.yml
-│   │   │   ├── ntp.yml
-│   │   │   ├── RedHat.yml
-│   │   │   ├── ssh.yml
-│   │   │   ├── Suse.yml
-│   │   │   ├── sysctl.yml
-│   │   │   └── ufw.yml
-│   │   ├── templates
-│   │   │   ├── chrony.conf.j2
-│   │   │   ├── fail2ban
-│   │   │   │   └── jail.local.j2
-│   │   │   ├── logrotate.conf.j2
-│   │   │   ├── nftables.conf.j2
-│   │   │   └── sshd_config.j2
-│   │   └── vars
-│   │       └── main.yml
+│   ├── apps
+│   │   └── webserver
+│   │       ├── defaults
+│   │       │   └── main.yml
+│   │       ├── handlers
+│   │       │   └── main.yml
+│   │       ├── meta
+│   │       │   └── main.yml
+│   │       ├── README.md
+│   │       ├── tasks
+│   │       │   ├── configure.yml
+│   │       │   ├── install.yml
+│   │       │   ├── loadbalancer.yml
+│   │       │   └── main.yml
+│   │       ├── templates
+│   │       │   ├── 10-web-app.cfg.j2
+│   │       │   ├── app
+│   │       │   │   └── env.j2
+│   │       │   ├── index.html.j2
+│   │       │   ├── logrotate
+│   │       │   │   ├── app.j2
+│   │       │   │   ├── nginx.j2
+│   │       │   │   └── php-fpm.j2
+│   │       │   ├── nginx
+│   │       │   │   ├── nginx.conf.j2
+│   │       │   │   ├── rate-limit.conf.j2
+│   │       │   │   ├── security-headers.conf.j2
+│   │       │   │   └── site.conf.j2
+│   │       │   ├── nginx-site.conf.j2
+│   │       │   └── php-fpm
+│   │       │       ├── opcache.ini.j2
+│   │       │       ├── php-fpm.conf.j2
+│   │       │       ├── php.ini.j2
+│   │       │       └── www.conf.j2
+│   │       └── vars
+│   │           └── main.yml
+│   ├── base
+│   │   ├── common
+│   │   │   ├── defaults
+│   │   │   │   └── main.yml
+│   │   │   ├── handlers
+│   │   │   │   └── main.yml
+│   │   │   ├── meta
+│   │   │   │   └── main.yml
+│   │   │   ├── README.md
+│   │   │   ├── tasks
+│   │   │   │   ├── Archlinux.yml
+│   │   │   │   ├── Debian.yml
+│   │   │   │   ├── deploy_user.yml
+│   │   │   │   ├── fail2ban.yml
+│   │   │   │   ├── firewall_firewalld.yml
+│   │   │   │   ├── firewall_nftables.yml
+│   │   │   │   ├── firewall_ufw.yml
+│   │   │   │   ├── firewall.yml
+│   │   │   │   ├── logrotate.yml
+│   │   │   │   ├── main.yml
+│   │   │   │   ├── ntp.yml
+│   │   │   │   ├── RedHat.yml
+│   │   │   │   ├── ssh.yml
+│   │   │   │   ├── Suse.yml
+│   │   │   │   ├── sysctl.yml
+│   │   │   │   └── ufw.yml
+│   │   │   ├── templates
+│   │   │   │   ├── chrony.conf.j2
+│   │   │   │   ├── fail2ban
+│   │   │   │   │   └── jail.local.j2
+│   │   │   │   ├── logrotate.conf.j2
+│   │   │   │   ├── nftables.conf.j2
+│   │   │   │   └── sshd_config.j2
+│   │   │   └── vars
+│   │   │       └── main.yml
+│   │   ├── firewall
+│   │   │   ├── defaults
+│   │   │   │   └── main.yml
+│   │   │   ├── handlers
+│   │   │   │   └── main.yml
+│   │   │   ├── meta
+│   │   │   │   └── main.yml
+│   │   │   ├── README.md
+│   │   │   └── tasks
+│   │   │       ├── debian.yml
+│   │   │       ├── main.yml
+│   │   │       └── redhat.yml
+│   │   └── pkg_install
+│   │       ├── defaults
+│   │       │   └── main.yml
+│   │       └── tasks
+│   │           ├── Debian.yml
+│   │           ├── main.yml
+│   │           └── Redhat.yml
 │   ├── database
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -129,18 +186,6 @@
 │   │   │       └── recovery.conf.j2
 │   │   └── vars
 │   │       └── main.yml
-│   ├── firewall_base
-│   │   ├── defaults
-│   │   │   └── main.yml
-│   │   ├── handlers
-│   │   │   └── main.yml
-│   │   ├── meta
-│   │   │   └── main.yml
-│   │   ├── README.md
-│   │   └── tasks
-│   │       ├── debian.yml
-│   │       ├── main.yml
-│   │       └── redhat.yml
 │   ├── helm_base
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -156,6 +201,54 @@
 │   │   │   └── main.yml
 │   │   └── vars
 │   │       └── main.yml
+│   ├── infra
+│   │   ├── haproxy
+│   │   │   ├── defaults
+│   │   │   │   └── main.yml
+│   │   │   ├── handlers
+│   │   │   │   └── main.yml
+│   │   │   ├── meta
+│   │   │   │   └── main.yml
+│   │   │   ├── README.md
+│   │   │   ├── tasks
+│   │   │   │   ├── configure.yml
+│   │   │   │   ├── install.yml
+│   │   │   │   └── main.yml
+│   │   │   └── templates
+│   │   │       ├── haproxy.cfg.j2
+│   │   │       └── override.conf.j2
+│   │   ├── keepalived
+│   │   │   ├── defaults
+│   │   │   │   └── main.yml
+│   │   │   ├── handlers
+│   │   │   │   └── main.yml
+│   │   │   ├── meta
+│   │   │   │   └── main.yml
+│   │   │   ├── README.md
+│   │   │   ├── tasks
+│   │   │   │   ├── configure.yml
+│   │   │   │   ├── install.yml
+│   │   │   │   └── main.yml
+│   │   │   └── templates
+│   │   │       └── keepalived.cfg.j2
+│   │   └── minio
+│   │       ├── defaults
+│   │       │   └── main.yml
+│   │       ├── handlers
+│   │       │   └── main.yml
+│   │       ├── meta
+│   │       │   └── main.yml
+│   │       ├── README.md
+│   │       ├── tasks
+│   │       │   ├── configure.yml
+│   │       │   ├── firewall.yml
+│   │       │   ├── install.yml
+│   │       │   ├── main.yml
+│   │       │   └── storage.yml
+│   │       └── templates
+│   │           ├── haproxy_minio.cfg.j2
+│   │           ├── minio.env.j2
+│   │           └── minio.service.j2
 │   ├── k8s_metallb
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -188,19 +281,6 @@
 │   │   └── templates
 │   │       ├── kafka.service.j2
 │   │       └── server.properties.j2
-│   ├── keepalived
-│   │   ├── defaults
-│   │   │   └── main.yml
-│   │   ├── handlers
-│   │   │   └── main.yml
-│   │   ├── meta
-│   │   │   └── main.yml
-│   │   ├── README.md
-│   │   ├── tasks
-│   │   │   ├── configure.yml
-│   │   │   └── main.yml
-│   │   └── templates
-│   │       └── keepalived.cfg.j2
 │   ├── kube_prometheus_stack
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -277,22 +357,6 @@
 │   │   │   └── nginx_lb.conf.j2
 │   │   └── vars
 │   │       └── main.yml
-│   ├── minio
-│   │   ├── defaults
-│   │   │   └── main.yml
-│   │   ├── handlers
-│   │   │   └── main.yml
-│   │   ├── meta
-│   │   │   └── main.yml
-│   │   ├── README.md
-│   │   ├── tasks
-│   │   │   ├── configure.yml
-│   │   │   ├── firewall.yml
-│   │   │   ├── main.yml
-│   │   │   └── storage.yml
-│   │   └── templates
-│   │       ├── minio.env.j2
-│   │       └── minio.service.j2
 │   ├── monitoring
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -322,13 +386,6 @@
 │   │   │       └── prometheus.yml.j2
 │   │   └── vars
 │   │       └── main.yml
-│   ├── pkg_install
-│   │   ├── defaults
-│   │   │   └── main.yml
-│   │   └── tasks
-│   │       ├── Debian.yml
-│   │       ├── main.yml
-│   │       └── Redhat.yml
 │   ├── rabbitmq
 │   │   ├── defaults
 │   │   │   └── main.yml
@@ -350,67 +407,28 @@
 │   │       ├── advanced.config.j2
 │   │       ├── rabbitmq-cluster.conf.j2
 │   │       └── rabbitmq.conf.j2
-│   ├── redis_sentinel
-│   │   ├── defaults
-│   │   │   └── main.yml
-│   │   ├── handlers
-│   │   │   └── main.yml
-│   │   ├── meta
-│   │   │   └── main.yml
-│   │   ├── tasks
-│   │   │   ├── configure_sentinel.yml
-│   │   │   ├── configure.yml
-│   │   │   ├── main.yml
-│   │   │   ├── service_sentinel.yml
-│   │   │   ├── service.yml
-│   │   │   ├── sysctl.yml
-│   │   │   ├── verify_sentinel.yml
-│   │   │   └── verify.yml
-│   │   └── templates
-│   │       ├── redis.conf.j2
-│   │       └── sentinel.conf.j2
-│   └── webserver
+│   └── redis_sentinel
 │       ├── defaults
 │       │   └── main.yml
 │       ├── handlers
 │       │   └── main.yml
 │       ├── meta
 │       │   └── main.yml
-│       ├── README.md
 │       ├── tasks
-│       │   ├── app.yml
-│       │   ├── Archlinux.yml
-│       │   ├── Debian.yml
-│       │   ├── logrotate.yml
+│       │   ├── configure_sentinel.yml
+│       │   ├── configure.yml
 │       │   ├── main.yml
-│       │   ├── nginx.yml
-│       │   ├── php-fpm.yml
-│       │   ├── RedHat.yml
-│       │   ├── ssl.yml
-│       │   ├── Suse.yml
+│       │   ├── service_sentinel.yml
+│       │   ├── service.yml
+│       │   ├── sysctl.yml
+│       │   ├── verify_sentinel.yml
 │       │   └── verify.yml
-│       ├── templates
-│       │   ├── app
-│       │   │   └── env.j2
-│       │   ├── logrotate
-│       │   │   ├── app.j2
-│       │   │   ├── nginx.j2
-│       │   │   └── php-fpm.j2
-│       │   ├── nginx
-│       │   │   ├── nginx.conf.j2
-│       │   │   ├── rate-limit.conf.j2
-│       │   │   ├── security-headers.conf.j2
-│       │   │   └── site.conf.j2
-│       │   └── php-fpm
-│       │       ├── opcache.ini.j2
-│       │       ├── php-fpm.conf.j2
-│       │       ├── php.ini.j2
-│       │       └── www.conf.j2
-│       └── vars
-│           └── main.yml
+│       └── templates
+│           ├── redis.conf.j2
+│           └── sentinel.conf.j2
 ├── STRUCTURE.md
 ├── Upgrade.md
 ├── vault.yml
 └── vault.yml.disabled
 
-123 directories, 291 files
+134 directories, 298 files
