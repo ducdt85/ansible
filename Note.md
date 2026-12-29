@@ -1,3 +1,76 @@
+cat /etc/haproxy/conf.d/20_minio.cfg 
+# Ansible managed
+frontend minio_api_front
+    bind *:9000
+    mode tcp
+    option tcplog
+    default_backend minio_api_back
+
+backend minio_api_back
+    mode tcp
+    balance roundrobin
+    option tcp-check
+    server minio-01 192.168.56.21:9000 check inter 5s fall 3 rise 2
+    server minio-02 192.168.56.22:9000 check inter 5s fall 3 rise 2
+
+frontend minio_console_front
+    bind *:9001
+    mode tcp
+    option tcplog
+    default_backend minio_console_back
+
+backend minio_console_back
+    mode tcp
+    balance source
+    option tcp-check
+    server minio-01 192.168.56.21:9001 check inter 5s fall 3 rise 2
+    server minio-02 192.168.56.22:9001 check inter 5s fall 3 rise 2
+
+sudo cat /etc/keepalived/keepalived.conf
+# ============================================================
+# Ansible managed
+# Keepalived VRRP Configuration
+# ============================================================
+
+global_defs {
+    router_id stg-lb-01
+    script_user root
+    enable_script_security
+}
+
+vrrp_script chk_service {
+    script "/usr/bin/killall -0 haproxy"
+    interval 2
+    timeout 2
+    weight 20
+    fall 2
+    rise 2
+}
+
+vrrp_instance VI_1 {
+    state BACKUP
+    interface eth1
+    virtual_router_id 51
+    priority 100
+    advert_int 1
+
+
+    authentication {
+        auth_type PASS
+        auth_pass MySecret
+    }
+
+    virtual_ipaddress {
+        192.168.56.30/24
+    }
+
+    track_script {
+        chk_service
+    }
+}
+
+
+
 hay chay cau lenh "ansible-playbook -i inventories/staging/hosts playbooks/rabbitmq.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass 2>&1"  fix code neu gap loi den khi moi thu ok
 
 - **Nhiệm vụ:** Thiết kế và viết bộ mã Ansible (roles, playbook, templates, defaults/vars) để triển khai **Kube-Prometheus-Stack** cho môi trường production, hỗ trợ custom values Helm chart, bật/tắt linh hoạt các phần mở rộng (**HolmesGPT**, **Grafana Loki + Fluent Bit**) và tích hợp lưu trữ **MinIO** (object storage cho metrics/logs/backup nếu cấu hình).
