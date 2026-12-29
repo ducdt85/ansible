@@ -1,17 +1,15 @@
-# ============================================================
-# roles/loadbalancer/handlers/main.yml — triggered by notify:
-# Cross-platform service management
-# ============================================================
-
 ---
-- name: Reload loadbalancer
+- name: Reload systemd daemon
   ansible.builtin.systemd:
-    name: "{{ lb_provider }}"
-    state: reloaded
-    enabled: true
+    daemon_reload: true
 
-- name: Restart loadbalancer
-  ansible.builtin.systemd:
-    name: "{{ lb_provider }}"
-    state: restarted
-    enabled: true
+- name: Validate and reload haproxy
+  ansible.builtin.command:
+    cmd: "haproxy -c -f {{ haproxy_main_config_file }} -f {{ haproxy_confd_dir }}"
+  changed_when: false
+  notify: Reload haproxy service
+
+- name: Reload haproxy service
+  ansible.builtin.service:
+    name: "{{ haproxy_service_name }}"
+    state: reloaded

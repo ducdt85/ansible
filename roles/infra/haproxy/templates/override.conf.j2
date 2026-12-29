@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+[Service]
+Environment="CONFIG={{ haproxy_main_config_file }}" "EXTRAOPTS=-f {{ haproxy_confd_dir }}"
+ExecReload=
+ExecReload=/usr/sbin/haproxy -f $CONFIG $EXTRAOPTS -c -q $OPTIONS
+ExecReload=/bin/kill -USR2 $MAINPID

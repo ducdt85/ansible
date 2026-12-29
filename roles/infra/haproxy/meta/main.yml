@@ -1,11 +1,11 @@
 # ============================================================
-# roles/loadbalancer/meta/main.yml — role dependencies & metadata
+# roles/infra/haproxy/meta/main.yml — role dependencies & metadata
 # ============================================================
 ---
 galaxy_info:
-  role_name: loadbalancer
+  role_name: haproxy
   author: Platform Team
-  description: Cross-platform Load Balancer role supporting HAProxy and Nginx
+  description: Cross-platform role HAProxy
   company: Example Corp
   license: MIT
   min_ansible_version: "2.15"
@@ -34,18 +34,7 @@ galaxy_info:
       versions:
         - "15"
   galaxy_tags:
-    - loadbalancer
     - haproxy
-    - nginx
-    - proxy
-    - reverseproxy
     - cross-platform
 
-dependencies:
-  - role: pkg_install
-    vars:
-      pkg_install_list:
-        - "{{ lb_provider | default('haproxy') }}"
-    tags:
-      - install
-      - loadbalancer_install
+dependencies: []

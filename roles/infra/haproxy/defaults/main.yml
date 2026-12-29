@@ -1,44 +1,59 @@
 ---
-lb_provider: "haproxy" # haproxy | nginx
+# Service and package settings
+haproxy_service_name: "haproxy"
+haproxy_service_state: "started"
+haproxy_service_enabled: true
+haproxy_packages:
+  - haproxy
 
-# --- Shared Network & Backend Configuration ---
-lb_bind_http_port: 80
-lb_bind_https_port: 443
-lb_balance_algorithm: "roundrobin" # roundrobin | leastconn
-lb_health_check_path: "/health"
-lb_health_check_interval: 2000     # milliseconds
-lb_health_check_rise: 2
-lb_health_check_fall: 3
+# File paths and ownership
+haproxy_config_dir: "/etc/haproxy"
+haproxy_main_config_file: "{{ haproxy_config_dir }}/haproxy.cfg"
+haproxy_confd_dir: "{{ haproxy_config_dir }}/conf.d"
+haproxy_systemd_dropin_dir: "/etc/systemd/system/{{ haproxy_service_name }}.service.d"
+haproxy_user: "haproxy"
+haproxy_group: "haproxy"
 
-# Unified backend list (supports explicit list OR falls back to inventory group)
-lb_backend_group: "webservers"
-lb_backend_port: 80
-lb_backends: []
-# Example explicit override:
-# lb_backends:
-#   - name: web-1
-#     address: 192.168.1.11
-#     port: 80
+# Configuration management mode:
+# - 'combine': Renders modular .cfg files into conf.d alongside the existing haproxy.cfg
+# - 'overwrite': Replaces the primary haproxy.cfg with haproxy_overwrite_template (with backup)
+haproxy_config_mode: "combine"
 
-# --- Shared SSL/TLS Configuration ---
-lb_ssl_enabled: false
-lb_ssl_redirect: true
-lb_ssl_cert_path: "/etc/ssl/certs/lb.crt"
-lb_ssl_key_path: "/etc/ssl/private/lb.key"
-lb_ssl_ciphers: "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384"
+# Ensures a baseline haproxy.cfg exists on fresh installations when using 'combine' mode
+haproxy_ensure_base_config: true
 
-# --- Shared Timeouts (milliseconds) ---
-lb_timeout_connect: 5000
-lb_timeout_client: 50000
-lb_timeout_server: 50000
+# Template path and backup option used when haproxy_config_mode is set to 'overwrite'
+haproxy_overwrite_template: "haproxy.cfg.j2"
+haproxy_overwrite_backup: true
 
-# --- HAProxy-Specific Settings ---
-haproxy_chroot_path: "/var/lib/haproxy"
-haproxy_combined_pem_path: "/etc/ssl/private/haproxy.pem"
-haproxy_stats_port: 8404
-haproxy_stats_user: "admin"
-haproxy_stats_password: "changeme"
-haproxy_ssl_options: "ssl-min-ver TLSv1.2 no-tls-tickets"
-haproxy_timeout_http_request: 10000
-haproxy_timeout_http_keep_alive: 5000
-haproxy_timeout_check: 5000
+# List of template dictionaries to render into conf.d during 'combine' mode
+# Each item requires 'src' (template path) and 'dest_name' (target filename in conf.d)
+# Example:
+# haproxy_combine_configs:
+#   - src: "{{ role_path }}/templates/minio.cfg.j2"
+#     dest_name: "10-minio.cfg"
+haproxy_combine_configs: []
+
+# List of filenames inside conf.d to delete during service removal or cleanup
+# Example:
+# haproxy_remove_configs:
+#   - "10-minio.cfg"
+haproxy_remove_configs: []
+
+# Base role names invoked via include_role
+haproxy_pkg_install_role: "base/pkg_install"
+haproxy_firewall_role: "base/firewall"
+
+# List of firewall ports forwarded to base/firewall via firewall_base_ports
+# Example:
+# haproxy_firewall_ports:
+#   - port: 9000
+#     proto: tcp
+#     state: enabled
+haproxy_firewall_ports: []
+
+# Default parameters used by the built-in templates/haproxy.cfg.j2
+haproxy_global_maxconn: 4096
+haproxy_defaults_timeout_connect: "5s"
+haproxy_defaults_timeout_client: "50s"
+haproxy_defaults_timeout_server: "50s"

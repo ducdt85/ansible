@@ -1,14 +1,25 @@
-# ============================================================
-# roles/loadbalancer/tasks/main.yml — HAProxy load balancer
-# Cross-platform compatible (Debian, RedHat, SUSE, Arch)
-# ============================================================
-
 ---
-- name: Validate supported load balancer provider
+- name: Assert that haproxy_config_mode is valid
   ansible.builtin.assert:
     that:
-      - lb_provider in ['haproxy', 'nginx']
-    fail_msg: "lb_provider must be either 'haproxy' or 'nginx'"
+      - haproxy_config_mode in ['combine', 'overwrite']
+    fail_msg: "Invalid haproxy_config_mode '{{ haproxy_config_mode }}'. Supported values are 'combine' and 'overwrite'."
+  tags:
+    - haproxy
+    - haproxy_install
+    - haproxy_config
 
-- name: Include provider-specific tasks
-  ansible.builtin.include_tasks: "{{ lb_provider }}_configure.yml"
+- name: Run base installation and systemd override setup once per host
+  ansible.builtin.include_tasks:
+    file: install.yml
+  when: not (_haproxy_base_initialized | default(false))
+  tags:
+    - haproxy
+    - haproxy_install
+
+- name: Apply HAProxy configuration files and firewall rules
+  ansible.builtin.include_tasks:
+    file: configure.yml
+  tags:
+    - haproxy
+    - haproxy_config

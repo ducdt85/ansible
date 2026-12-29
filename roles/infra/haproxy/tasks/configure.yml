@@ -1,0 +1,50 @@
+---
+- name: Overwrite primary HAProxy configuration file with backup
+  ansible.builtin.template:
+    src: "{{ haproxy_overwrite_template }}"
+    dest: "{{ haproxy_main_config_file }}"
+    owner: root
+    group: "{{ haproxy_group }}"
+    mode: "0644"
+    backup: "{{ haproxy_overwrite_backup | bool }}"
+    validate: "haproxy -c -f %s"
+  when: haproxy_config_mode == 'overwrite'
+  notify: Validate and reload haproxy
+
+- name: Render modular configuration files into conf.d directory
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ haproxy_confd_dir }}/{{ item.dest_name }}"
+    owner: root
+    group: "{{ haproxy_group }}"
+    mode: "0644"
+  loop: "{{ haproxy_combine_configs }}"
+  loop_control:
+    label: "{{ item.dest_name }}"
+  when:
+    - haproxy_config_mode == 'combine'
+    - haproxy_combine_configs | length > 0
+  notify: Validate and reload haproxy
+
+- name: Remove specified configuration files from conf.d directory
+  ansible.builtin.file:
+    path: "{{ haproxy_confd_dir }}/{{ item }}"
+    state: absent
+  loop: "{{ haproxy_remove_configs }}"
+  loop_control:
+    label: "{{ item }}"
+  when: haproxy_remove_configs | length > 0
+  notify: Validate and reload haproxy
+
+- name: Configure firewall ports via base firewall role
+  ansible.builtin.include_role:
+    name: "{{ haproxy_firewall_role }}"
+  vars:
+    firewall_base_ports: "{{ haproxy_firewall_ports }}"
+  when: haproxy_firewall_ports | length > 0
+
+- name: Manage HAProxy service state and boot behavior
+  ansible.builtin.service:
+    name: "{{ haproxy_service_name }}"
+    state: "{{ haproxy_service_state }}"
+    enabled: "{{ haproxy_service_enabled }}"
