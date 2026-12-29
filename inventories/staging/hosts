@@ -87,9 +87,9 @@ all:
     minio_cluster:
       hosts:
         minio-01:
-          ansible_host: 192.168.56.22
+          ansible_host: 192.168.56.21
         minio-02:
-          ansible_host: 192.168.56.23
+          ansible_host: 192.168.56.22
 
     # --------------------------------------------------------
     # Redis Sentinel Cluster
