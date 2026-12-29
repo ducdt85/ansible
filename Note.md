@@ -1,3 +1,24 @@
+Dùng skill ansible-role-helm-builder tạo role triển khai cert-manager phiên bản v1.16.2"
+
+
+# 1. Trên host: lấy admin.conf từ master về ~/.kube/config
+mkdir -p ~/.kube
+scp root@192.168.56.11:/etc/kubernetes/admin.conf ~/.kube/config
+chmod 600 ~/.kube/config
+
+# 2. Dựng lại container để áp dụng mount + ENV mới
+./ansible-docker.sh up
+
+# 3. Kiểm tra bên trong container
+./ansible-docker.sh shell
+cd /workspace
+echo $KUBECONFIG          # -> /root/.kube/config
+helm list -A              # phải thấy các release trong cluster
+
+# 4. Chạy playbook
+ansible-playbook -i inventories/staging/hosts playbooks/k8s/metallb.yml -Dv
+
+
 cat /etc/haproxy/conf.d/20_minio.cfg 
 # Ansible managed
 frontend minio_api_front

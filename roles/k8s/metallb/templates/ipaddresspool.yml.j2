@@ -1,0 +1,23 @@
+# ============================================================
+# MetalLB IPAddressPool manifest rendered by Ansible
+# Role: roles/k8s/metallb
+# Pool: {{ metallb_pool.name }}
+# ============================================================
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: {{ metallb_pool.name }}
+  namespace: {{ metallb_namespace }}
+  labels:
+    app.kubernetes.io/name: metallb
+    app.kubernetes.io/managed-by: ansible
+spec:
+  # One or more IP ranges (plain IP, CIDR or start-end) owned by this pool
+  addresses:
+{% for address in metallb_pool.addresses %}
+    - "{{ address }}"
+{% endfor %}
+  # Automatically assign addresses from this pool to LoadBalancer services
+  autoAssign: {{ (metallb_pool.auto_assign | default(true) | bool) | lower }}
+  # Skip known-buggy IP addresses such as network/broadcast (.0 / .255)
+  avoidBuggyIPs: {{ (metallb_pool.avoid_buggy_ips | default(false) | bool) | lower }}

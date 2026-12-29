@@ -1,0 +1,39 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/defaults/main.yml
+# Default variables for <App> (prefix: <app_name>_)
+# ============================================================
+
+# Master switch for the role
+<app_name>_enabled: true
+
+# --- Release identity ----------------------------------------
+<app_name>_release_name: "<app_name>"
+<app_name>_namespace: "<app_name>-system"  # e.g. ingress-nginx, cert-manager
+
+# --- Helm chart repository & pinned version ------------------
+<app_name>_chart_repo_name: "<repo_name>"
+<app_name>_chart_repo_url: "https://<official-chart-repo-url>"
+<app_name>_chart_ref: "<repo_name>/<chart_name>"
+<app_name>_chart_version: "<pinned-version>"
+
+# Inline Helm values merged into the release
+<app_name>_values: {}
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+<app_name>_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+<app_name>_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+<app_name>_atomic: true
+<app_name>_wait: true
+<app_name>_wait_timeout: "10m0s"
+
+# --- Readiness waits (controller/webhook) --------------------
+<app_name>_controller_wait_retries: 30
+<app_name>_controller_wait_delay: 10
+
+# --- Application-specific settings ---------------------------
+# List of <App> custom resources; document schema in README.md
+<app_name>_resources: []

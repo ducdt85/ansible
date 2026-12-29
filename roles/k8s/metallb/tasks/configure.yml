@@ -1,0 +1,69 @@
+---
+# ============================================================
+# roles/k8s/metallb/tasks/configure.yml
+# Wait for MetalLB webhook readiness, then apply custom resources
+# ============================================================
+
+# The controller webhook must be serving before CRs are applied, otherwise
+# IPAddressPool / L2Advertisement creation can fail with a webhook timeout.
+- name: Wait for metallb-controller Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ metallb_release_name }}-controller"
+    namespace: "{{ metallb_namespace }}"
+    kubeconfig: "{{ metallb_kubeconfig if metallb_kubeconfig | length > 0 else omit }}"
+    context: "{{ metallb_kube_context if metallb_kube_context | length > 0 else omit }}"
+  register: metallb_controller_status
+  until: >
+    metallb_controller_status.resources | length > 0 and
+    (metallb_controller_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (metallb_controller_status.resources[0].status.availableReplicas | default(0))
+      == (metallb_controller_status.resources[0].status.replicas | default(0))
+  retries: "{{ metallb_controller_wait_retries }}"
+  delay: "{{ metallb_controller_wait_delay }}"
+  tags: [metallb_configure]
+
+# Also wait until the webhook service has at least one ready endpoint
+- name: Wait for MetalLB webhook service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ metallb_release_name }}-webhook-service"
+    namespace: "{{ metallb_namespace }}"
+    kubeconfig: "{{ metallb_kubeconfig if metallb_kubeconfig | length > 0 else omit }}"
+    context: "{{ metallb_kube_context if metallb_kube_context | length > 0 else omit }}"
+  register: metallb_webhook_endpoints
+  until: >
+    metallb_webhook_endpoints.resources | length > 0 and
+    (metallb_webhook_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ metallb_controller_wait_retries }}"
+  delay: "{{ metallb_controller_wait_delay }}"
+  tags: [metallb_configure]
+
+# Render and apply one IPAddressPool per configured pool (idempotent)
+- name: Apply MetalLB IPAddressPool resources
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/ipaddresspool.yml.j2"
+    kubeconfig: "{{ metallb_kubeconfig if metallb_kubeconfig | length > 0 else omit }}"
+    context: "{{ metallb_kube_context if metallb_kube_context | length > 0 else omit }}"
+  vars:
+    metallb_pool: "{{ item }}"
+  loop: "{{ metallb_ip_pools }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [metallb_configure, metallb_pools]
+
+# L2Advertisement is only required for Layer 2 mode; BGP mode uses peers
+- name: Apply MetalLB L2Advertisement resources
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/l2advertisement.yml.j2"
+    kubeconfig: "{{ metallb_kubeconfig if metallb_kubeconfig | length > 0 else omit }}"
+    context: "{{ metallb_kube_context if metallb_kube_context | length > 0 else omit }}"
+  vars:
+    metallb_pool: "{{ item }}"
+  loop: "{{ metallb_ip_pools }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: metallb_mode == 'l2'
+  tags: [metallb_configure, metallb_l2]

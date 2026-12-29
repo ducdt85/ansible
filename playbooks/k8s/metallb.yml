@@ -1,0 +1,23 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/staging/hosts playbooks/k8s/metallb.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy"  --vault-password-file .vault_pass 2>&1
+# Deploy and configure MetalLB on an existing Kubernetes cluster.
+# Execution host must have Helm CLI and kubeconfig access.
+# ============================================================
+- name: Deploy MetalLB LoadBalancer for Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # IP address ranges handed out to LoadBalancer services
+    metallb_ip_pools:
+      - name: "default-pool"
+        addresses:
+          - "192.168.56.240-192.168.56.250"
+
+    # MetalLB operating mode: 'l2' (ARP) or 'bgp'
+    metallb_mode: "l2"
+
+  roles:
+    - role: k8s/metallb  # noqa: role-name[path]

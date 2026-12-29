@@ -1,0 +1,50 @@
+---
+# ============================================================
+# roles/k8s/metallb/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert MetalLB configuration is valid
+  ansible.builtin.assert:
+    that:
+      - metallb_ip_pools is sequence
+      - metallb_ip_pools | length > 0
+      - metallb_mode in ['l2', 'bgp']
+      - metallb_chart_version | length > 0
+      - metallb_namespace | length > 0
+      - metallb_release_name | length > 0
+    fail_msg: >
+      Invalid MetalLB configuration. Ensure 'metallb_ip_pools' is a non-empty
+      list, 'metallb_mode' is 'l2' or 'bgp', and 'metallb_chart_version' is
+      pinned.
+    quiet: true
+  tags: [metallb_preflight]
+
+# Every pool must expose a unique name and at least one address range
+- name: Assert every MetalLB IP pool definition is well-formed
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is defined
+      - item.name | length > 0
+      - item.addresses is defined
+      - item.addresses is sequence
+      - item.addresses | length > 0
+    fail_msg: >
+      Each entry in 'metallb_ip_pools' must be a mapping with a non-empty
+      'name' and a non-empty 'addresses' list.
+    quiet: true
+  loop: "{{ metallb_ip_pools }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+  tags: [metallb_preflight]
+
+# Pool names become Kubernetes resource names, so duplicates are rejected early
+- name: Assert MetalLB IP pool names are unique
+  ansible.builtin.assert:
+    that:
+      - metallb_ip_pools | map(attribute='name') | list | length ==
+        metallb_ip_pools | map(attribute='name') | unique | list | length
+    fail_msg: "Duplicate pool names detected in 'metallb_ip_pools'."
+    quiet: true
+  tags: [metallb_preflight]

@@ -1,0 +1,24 @@
+# ============================================================
+# <Kind> manifest rendered by Ansible
+# Role: roles/k8s/<app_name>
+# Item: {{ <app_name>_resource.name }}
+# ============================================================
+apiVersion: <group>/<version>
+kind: <Kind>
+metadata:
+  name: {{ <app_name>_resource.name }}
+  namespace: {{ <app_name>_namespace }}
+  labels:
+    app.kubernetes.io/name: <app_name>
+    app.kubernetes.io/managed-by: ansible
+spec:
+  # Required fields with English comments explaining each option
+  field: "{{ <app_name>_resource.field | default('value') }}"
+  # Render booleans as lowercase YAML booleans
+  enabled: {{ (<app_name>_resource.enabled | default(true) | bool) | lower }}
+{% if <app_name>_resource.items is defined and <app_name>_resource.items | length > 0 %}
+  items:
+{% for entry in <app_name>_resource.items %}
+    - "{{ entry }}"
+{% endfor %}
+{% endif %}

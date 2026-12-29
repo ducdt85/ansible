@@ -1,0 +1,58 @@
+---
+# ============================================================
+# roles/k8s/metallb/defaults/main.yml
+# Default variables for the MetalLB role (prefix: metallb_)
+# ============================================================
+
+# Master switch to enable/disable the role (useful for inventory toggles)
+metallb_enabled: true
+
+# --- Release identity ----------------------------------------
+# Helm release name and target namespace for MetalLB components
+metallb_release_name: "metallb"
+metallb_namespace: "metallb-system"
+
+# --- Helm chart repository & version -------------------------
+# Chart is pinned by default to guarantee reproducible production rollouts
+metallb_chart_repo_name: "metallb"
+metallb_chart_repo_url: "https://metallb.github.io/metallb"
+metallb_chart_ref: "metallb/metallb"
+metallb_chart_version: "0.14.9"
+
+# Extra Helm values merged into the chart release (dict inline)
+metallb_values: {}
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+metallb_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+metallb_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+metallb_atomic: true
+metallb_wait: true
+metallb_wait_timeout: "10m0s"
+
+# --- Endpoint readiness waits (webhook must be ready before CRs are applied) ---
+metallb_controller_wait_retries: 30
+metallb_controller_wait_delay: 10
+
+# --- IP address pools ----------------------------------------
+# List of one or more MetalLB IPAddressPool definitions.
+# Each pool supports one or more ranges (single IP, CIDR or start-end).
+metallb_ip_pools:
+  - name: "default-pool"
+    addresses:
+      - "192.168.56.240-192.168.56.250"
+    # Automatically hand out addresses from this pool to LoadBalancer services
+    auto_assign: true
+    # Exclude known-buggy IPs (e.g. .0 and .255) from assignment
+    avoid_buggy_ips: false
+    # Optional list of node interfaces to limit L2 announcements (e.g. ["eth0"])
+    interfaces: []
+    # Optional node selector (label key/value) to limit L2 announcements
+    node_selector: {}
+
+# --- MetalLB operating mode ----------------------------------
+# Supported values: 'l2' (Layer 2 / ARP, requires L2Advertisement),
+# 'bgp' (BGP peers must be configured separately)
+metallb_mode: "l2"

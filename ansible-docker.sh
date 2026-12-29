@@ -35,6 +35,7 @@ CONTAINER_NAME="itlabvn-ansible"
 DOCKER_IMAGE="${IMAGE_NAME}:${IMAGE_TAG}"
 
 SSH_DIR="${HOME}/.ssh"
+KUBE_DIR="${HOME}/.kube"
 OS_TYPE="$(uname)"
 
 # ============================================================
@@ -113,12 +114,16 @@ up() {
 
     log "Starting container: ${CONTAINER_NAME}"
 
+    # Ensure host kubeconfig directory exists before bind-mounting
+    mkdir -p "${KUBE_DIR}"
+
     docker run -d \
         --name "${CONTAINER_NAME}" \
         --hostname "${CONTAINER_NAME}" \
         --network host \
         --restart unless-stopped \
         -v "${SSH_DIR}:/root/.ssh:ro" \
+        -v "${KUBE_DIR}:/root/.kube:ro" \
         -v /etc/hosts:/etc/hosts \
         -v "${PROJECT_DIR}:/workspace:Z" \
         -w /workspace \

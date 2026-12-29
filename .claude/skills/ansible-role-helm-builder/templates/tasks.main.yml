@@ -1,0 +1,24 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/tasks/main.yml
+# Orchestrates preflight checks, installation, configuration and verification
+# ============================================================
+
+- name: Run preflight validation for <App>
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [<app_name>, <app_name>_preflight, always]
+
+- name: Install <App> Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when: <app_name>_enabled | bool
+  tags: [<app_name>, <app_name>_install]
+
+- name: Configure <App> resources
+  ansible.builtin.import_tasks: configure.yml
+  when: <app_name>_enabled | bool
+  tags: [<app_name>, <app_name>_configure]
+
+- name: Verify <App> resources
+  ansible.builtin.import_tasks: verify.yml
+  when: <app_name>_enabled | bool
+  tags: [<app_name>, <app_name>_verify]

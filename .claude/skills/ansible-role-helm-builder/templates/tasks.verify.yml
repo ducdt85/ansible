@@ -1,0 +1,32 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/tasks/verify.yml
+# Confirm that configured resources exist in the cluster
+# ============================================================
+
+- name: Read applied <App> resources
+  kubernetes.core.k8s_info:
+    api_version: <group>/<version>
+    kind: <Kind>
+    namespace: "{{ <app_name>_namespace }}"
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  register: <app_name>_resources_result
+  tags: [<app_name>_verify]
+
+# Collect names first to avoid YAML/Jinja precedence issues in assert expressions
+- name: Collect existing <App> resource names
+  ansible.builtin.set_fact:
+    <app_name>_existing_names: >-
+      {{ <app_name>_resources_result.resources | map(attribute='metadata.name') | list }}
+  tags: [<app_name>_verify]
+
+- name: Assert all configured <App> resources exist
+  ansible.builtin.assert:
+    that:
+      - <app_name>_existing_names is superset(<app_name>_resources | map(attribute='name') | list)
+    fail_msg: >
+      One or more <App> resources were not found in namespace
+      '{{ <app_name>_namespace }}'.
+    quiet: true
+  tags: [<app_name>_verify]

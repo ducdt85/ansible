@@ -1,0 +1,62 @@
+---
+# ============================================================
+# roles/k8s/metallb/tasks/verify.yml
+# Confirm that pools (and L2 advertisements) exist in the cluster
+# ============================================================
+
+- name: Read applied MetalLB IPAddressPools
+  kubernetes.core.k8s_info:
+    api_version: metallb.io/v1beta1
+    kind: IPAddressPool
+    namespace: "{{ metallb_namespace }}"
+    kubeconfig: "{{ metallb_kubeconfig if metallb_kubeconfig | length > 0 else omit }}"
+    context: "{{ metallb_kube_context if metallb_kube_context | length > 0 else omit }}"
+  register: metallb_pools_result
+  tags: [metallb_verify]
+
+- name: Collect existing MetalLB IPAddressPool names
+  ansible.builtin.set_fact:
+    metallb_existing_pool_names: >-
+      {{ metallb_pools_result.resources | map(attribute='metadata.name') | list }}
+  tags: [metallb_verify]
+
+- name: Assert all configured MetalLB IPAddressPools exist
+  ansible.builtin.assert:
+    that:
+      - metallb_existing_pool_names is superset(metallb_ip_pools | map(attribute='name') | list)
+    fail_msg: >
+      One or more MetalLB IPAddressPool resources were not found in namespace
+      '{{ metallb_namespace }}'.
+    quiet: true
+  tags: [metallb_verify]
+
+- name: Read applied MetalLB L2Advertisements
+  kubernetes.core.k8s_info:
+    api_version: metallb.io/v1beta1
+    kind: L2Advertisement
+    namespace: "{{ metallb_namespace }}"
+    kubeconfig: "{{ metallb_kubeconfig if metallb_kubeconfig | length > 0 else omit }}"
+    context: "{{ metallb_kube_context if metallb_kube_context | length > 0 else omit }}"
+  register: metallb_l2_result
+  when: metallb_mode == 'l2'
+  tags: [metallb_verify, metallb_l2]
+
+- name: Collect existing MetalLB L2Advertisement names
+  ansible.builtin.set_fact:
+    metallb_existing_l2_names: >-
+      {{ metallb_l2_result.resources | map(attribute='metadata.name') | list }}
+  when: metallb_mode == 'l2'
+  tags: [metallb_verify, metallb_l2]
+
+- name: Assert L2Advertisement resources exist for every pool
+  ansible.builtin.assert:
+    that:
+      - metallb_existing_l2_names is superset(
+          metallb_ip_pools | map(attribute='name') | map('regex_replace', '$', '-l2') | list
+        )
+    fail_msg: >
+      One or more MetalLB L2Advertisement resources were not found in namespace
+      '{{ metallb_namespace }}'.
+    quiet: true
+  when: metallb_mode == 'l2'
+  tags: [metallb_verify, metallb_l2]

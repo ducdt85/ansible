@@ -1,0 +1,24 @@
+---
+# ============================================================
+# roles/k8s/metallb/tasks/main.yml
+# Orchestrates preflight checks, installation and configuration
+# ============================================================
+
+- name: Run preflight validation for MetalLB
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [metallb, metallb_preflight, always]
+
+- name: Install MetalLB Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when: metallb_enabled | bool
+  tags: [metallb, metallb_install]
+
+- name: Configure MetalLB IP pools and L2 advertisements
+  ansible.builtin.import_tasks: configure.yml
+  when: metallb_enabled | bool
+  tags: [metallb, metallb_configure]
+
+- name: Verify MetalLB resources
+  ansible.builtin.import_tasks: verify.yml
+  when: metallb_enabled | bool
+  tags: [metallb, metallb_verify]

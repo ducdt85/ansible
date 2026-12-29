@@ -1,0 +1,25 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/tasks/install.yml
+# Delegate Helm repository + chart installation to base/helm
+# ============================================================
+
+- name: Deploy <App> Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"
+  vars:
+    helm_base_release_name: "{{ <app_name>_release_name }}"
+    helm_base_namespace: "{{ <app_name>_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ <app_name>_chart_repo_name }}"
+    helm_base_repo_url: "{{ <app_name>_chart_repo_url }}"
+    helm_base_chart_ref: "{{ <app_name>_chart_ref }}"
+    helm_base_chart_version: "{{ <app_name>_chart_version }}"
+    helm_base_kubeconfig: "{{ <app_name>_kubeconfig }}"
+    helm_base_context: "{{ <app_name>_kube_context }}"
+    helm_base_values: "{{ <app_name>_values }}"
+    helm_base_atomic: "{{ <app_name>_atomic }}"
+    helm_base_wait: "{{ <app_name>_wait }}"
+    helm_base_wait_timeout: "{{ <app_name>_wait_timeout }}"
+  tags: [<app_name>_install]

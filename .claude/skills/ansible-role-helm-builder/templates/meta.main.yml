@@ -1,0 +1,25 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: <app_name>
+  author: DevOps Platform Team
+  description: >-
+    Install and configure <App> on Kubernetes via Helm using the shared
+    base/helm role, with idempotent post-install configuration.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - helm
+    - <app_name>
+
+# base/helm is invoked via include_role in tasks/install.yml for scoped vars
+dependencies: []

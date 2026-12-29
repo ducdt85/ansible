@@ -13,7 +13,10 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_NO_CACHE_DIR=1 \
     TMPDIR=/var/tmp \
     ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections \
-    ANSIBLE_CONFIG=/workspace/ansible.cfg
+    ANSIBLE_CONFIG=/workspace/ansible.cfg \
+    KUBECONFIG=/root/.kube/config
+
+ARG HELM_VERSION="v3.17.1"    
 
 # ------------------------------------------------------------
 # System dependencies
@@ -29,6 +32,22 @@ RUN apt-get update \
         gnupg \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /var/tmp/*
+
+# ------------------------------------------------------------
+# Install Helm binary for Kubernetes deployments
+# ------------------------------------------------------------
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+        amd64) HELM_ARCH=amd64 ;; \
+        arm64) HELM_ARCH=arm64 ;; \
+        armhf) HELM_ARCH=arm ;; \
+        *) echo "Unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-${HELM_ARCH}.tar.gz" -o /tmp/helm.tar.gz; \
+    tar -xzf /tmp/helm.tar.gz -C /tmp; \
+    install -m 0755 "/tmp/linux-${HELM_ARCH}/helm" /usr/local/bin/helm; \
+    helm version; \
+    rm -rf /tmp/helm.tar.gz "/tmp/linux-${HELM_ARCH}" /var/tmp/*
 
 # ------------------------------------------------------------
 # Python dependencies
@@ -58,8 +77,14 @@ RUN set -eux; \
     ansible-doc community.general.seport >/dev/null; \
     ansible-doc ansible.posix.sysctl >/dev/null; \
     ansible-doc kubernetes.core.k8s >/dev/null; \
+    ansible-doc kubernetes.core.helm >/dev/null; \
     ansible-galaxy collection list | grep -q 'prometheus.prometheus'; \
     rm -rf /tmp/requirements.yml /var/tmp/* /root/.ansible
+
+# ------------------------------------------------------------
+# Kubeconfig directory (mounted from host ~/.kube at runtime)
+# ------------------------------------------------------------
+RUN mkdir -p /root/.kube
 
 # ------------------------------------------------------------
 # Workspace

@@ -1,0 +1,25 @@
+---
+# ============================================================
+# roles/k8s/metallb/tasks/install.yml
+# Delegate Helm repository + chart installation to helm_base
+# ============================================================
+
+- name: Deploy MetalLB Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"
+  vars:
+    helm_base_release_name: "{{ metallb_release_name }}"
+    helm_base_namespace: "{{ metallb_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ metallb_chart_repo_name }}"
+    helm_base_repo_url: "{{ metallb_chart_repo_url }}"
+    helm_base_chart_ref: "{{ metallb_chart_ref }}"
+    helm_base_chart_version: "{{ metallb_chart_version }}"
+    helm_base_kubeconfig: "{{ metallb_kubeconfig }}"
+    helm_base_context: "{{ metallb_kube_context }}"
+    helm_base_values: "{{ metallb_values }}"
+    helm_base_atomic: "{{ metallb_atomic }}"
+    helm_base_wait: "{{ metallb_wait }}"
+    helm_base_wait_timeout: "{{ metallb_wait_timeout }}"
+  tags: [metallb_install]

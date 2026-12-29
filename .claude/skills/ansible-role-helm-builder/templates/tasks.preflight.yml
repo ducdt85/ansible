@@ -1,0 +1,45 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert <App> configuration is valid
+  ansible.builtin.assert:
+    that:
+      - <app_name>_chart_version | length > 0
+      - <app_name>_namespace | length > 0
+      - <app_name>_release_name | length > 0
+      # Add type/enum checks, e.g.:
+      # - <app_name>_mode in ['a', 'b']
+      # - <app_name>_resources is sequence
+      # - <app_name>_resources | length > 0
+    fail_msg: >
+      Invalid <App> configuration. Ensure chart version is pinned and required
+      variables are set.
+    quiet: true
+  tags: [<app_name>_preflight]
+
+# Example: validate every item of a list-of-dicts variable
+# - name: Assert every <App> resource definition is well-formed
+#   ansible.builtin.assert:
+#     that:
+#       - item is mapping
+#       - item.name is defined
+#       - item.name | length > 0
+#     fail_msg: "Each entry in '<app_name>_resources' needs a non-empty 'name'."
+#     quiet: true
+#   loop: "{{ <app_name>_resources }}"
+#   loop_control:
+#     label: "{{ item.name | default('unnamed') }}"
+#   tags: [<app_name>_preflight]
+
+# Example: reject duplicate names early (they become K8s resource names)
+# - name: Assert <App> resource names are unique
+#   ansible.builtin.assert:
+#     that:
+#       - <app_name>_resources | map(attribute='name') | list | length ==
+#         <app_name>_resources | map(attribute='name') | unique | list | length
+#     fail_msg: "Duplicate names detected in '<app_name>_resources'."
+#     quiet: true
+#   tags: [<app_name>_preflight]

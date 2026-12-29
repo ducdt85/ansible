@@ -1,0 +1,29 @@
+---
+# ============================================================
+# roles/k8s/metallb/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: metallb
+  author: DevOps Platform Team
+  description: >-
+    Install and configure MetalLB on Kubernetes via Helm to provide
+    LoadBalancer services with external IPs (L2/ARP mode by default).
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - metallb
+    - loadbalancer
+    - networking
+    - helm
+
+# helm_base handles Helm repository registration, version-pinned chart
+# install/upgrade and pod readiness; it is invoked via include_role in
+# tasks/install.yml so callers keep full control over variable scoping.
+dependencies: []

@@ -1,0 +1,54 @@
+---
+# ============================================================
+# roles/k8s/<app_name>/tasks/configure.yml
+# Wait for controller/webhook readiness, then apply custom resources
+# ============================================================
+
+# The controller must be fully available before custom resources are applied;
+# otherwise CR creation can fail (e.g. webhook timeout).
+- name: Wait for <app_name>-controller Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ <app_name>_release_name }}-controller"
+    namespace: "{{ <app_name>_namespace }}"
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  register: <app_name>_controller_status
+  until: >
+    <app_name>_controller_status.resources | length > 0 and
+    (<app_name>_controller_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (<app_name>_controller_status.resources[0].status.availableReplicas | default(0))
+      == (<app_name>_controller_status.resources[0].status.replicas | default(0))
+  retries: "{{ <app_name>_controller_wait_retries }}"
+  delay: "{{ <app_name>_controller_wait_delay }}"
+  tags: [<app_name>_configure]
+
+# Optional but recommended when the chart exposes a validating/mutating webhook
+- name: Wait for <App> webhook service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ <app_name>_release_name }}-webhook-service"
+    namespace: "{{ <app_name>_namespace }}"
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  register: <app_name>_webhook_endpoints
+  until: >
+    <app_name>_webhook_endpoints.resources | length > 0 and
+    (<app_name>_webhook_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ <app_name>_controller_wait_retries }}"
+  delay: "{{ <app_name>_controller_wait_delay }}"
+  tags: [<app_name>_configure]
+
+# Render and apply one resource per configured item (idempotent)
+- name: Apply <App> custom resources
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/<resource>.yml.j2"
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  vars:
+    <app_name>_resource: "{{ item }}"
+  loop: "{{ <app_name>_resources }}"
+  loop_control:
+    label: "{{ item.name }}"
+  tags: [<app_name>_configure]

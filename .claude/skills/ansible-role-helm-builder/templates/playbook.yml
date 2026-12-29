@@ -1,0 +1,17 @@
+---
+# ============================================================
+# playbooks/<app_name>.yml
+# Deploy and configure <App> on an existing Kubernetes cluster.
+# Execution host must have Helm CLI and kubeconfig access.
+# ============================================================
+- name: Deploy <App> on Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Example application settings (override via -e as needed)
+    <app_name>_namespace: "<app_name>-system"
+
+  roles:
+    - role: k8s/<app_name>  # noqa: role-name[path]
