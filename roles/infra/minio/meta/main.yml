@@ -37,13 +37,4 @@ galaxy_info:
     - minio
     - cross-platform
 
-dependencies:
-  - role: pkg_install
-    vars:
-      pkg_install_list:
-        - xfsprogs
-        - wget
-        - curl
-    tags:
-      - install
-      - minio_install    
+dependencies: []

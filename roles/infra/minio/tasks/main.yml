@@ -7,7 +7,7 @@
   ansible.builtin.include_role:
     name: base/pkg_install
   vars:
-    packages_list: "{{ minio_packages }}"
+    pkg_install_list: "{{ minio_packages }}"
   tags:
     - minio
     - packages

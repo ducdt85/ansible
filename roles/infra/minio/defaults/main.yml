@@ -3,6 +3,11 @@
 minio_user: minio-user
 minio_group: minio-user
 
+minio_packages:  
+  - xfsprogs
+  - wget
+  - curl
+
 # Binary installation paths and official download URLs (GitHub releases)
 minio_bin_path: /usr/local/bin/minio
 minio_mc_bin_path: /usr/local/bin/mc
