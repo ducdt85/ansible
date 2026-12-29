@@ -5,7 +5,7 @@
 # Delegate OS package installation to the reusable pkg_install role
 - name: Install OS dependencies via pkg_install role
   ansible.builtin.include_role:
-    name: pkg_install
+    name: base/pkg_install
   vars:
     packages_list: "{{ minio_packages }}"
   tags:

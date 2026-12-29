@@ -4,6 +4,6 @@
 ---
 - name: Open MinIO ports via firewall_base role
   ansible.builtin.include_role:
-    name: firewall_base
+    name: base/firewall
   vars:
     firewall_base_ports: "{{ minio_firewall_ports }}"
