@@ -5,52 +5,6 @@
   vars:
     pkg_install_list: "{{ haproxy_packages }}"
 
-- name: Create HAProxy modular configuration directory
-  ansible.builtin.file:
-    path: "{{ haproxy_confd_dir }}"
-    state: directory
-    owner: root
-    group: "{{ haproxy_group }}"
-    mode: "0755"
-
-- name: Check whether primary HAProxy configuration file exists
-  ansible.builtin.stat:
-    path: "{{ haproxy_main_config_file }}"
-  register: _haproxy_main_cfg_stat
-
-- name: Deploy baseline primary HAProxy configuration if missing in combine mode
-  ansible.builtin.template:
-    src: haproxy.cfg.j2
-    dest: "{{ haproxy_main_config_file }}"
-    owner: root
-    group: "{{ haproxy_group }}"
-    mode: "0644"
-    validate: "haproxy -c -f %s"
-  when:
-    - haproxy_config_mode == 'combine'
-    - haproxy_ensure_base_config | bool
-    - not _haproxy_main_cfg_stat.stat.exists
-  notify: Validate and reload haproxy
-
-- name: Create systemd drop-in directory for HAProxy service
-  ansible.builtin.file:
-    path: "{{ haproxy_systemd_dropin_dir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Configure systemd drop-in override to include conf.d directory
-  ansible.builtin.template:
-    src: override.conf.j2
-    dest: "{{ haproxy_systemd_dropin_dir }}/override.conf"
-    owner: root
-    group: root
-    mode: "0644"
-  notify:
-    - Reload systemd daemon
-    - Validate and reload haproxy
-
 - name: Record that HAProxy base setup is complete on this host
   ansible.builtin.set_fact:
     _haproxy_base_initialized: true
