@@ -1,0 +1,24 @@
+---
+# ============================================================
+# roles/k8s/cert_manager/tasks/main.yml
+# Orchestrates preflight checks, installation, configuration and verification
+# ============================================================
+
+- name: Run preflight validation for cert-manager
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [cert_manager, cert_manager_preflight, always]
+
+- name: Install cert-manager Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when: cert_manager_enabled | bool
+  tags: [cert_manager, cert_manager_install]
+
+- name: Configure cert-manager ClusterIssuers
+  ansible.builtin.import_tasks: configure.yml
+  when: cert_manager_enabled | bool
+  tags: [cert_manager, cert_manager_configure]
+
+- name: Verify cert-manager resources
+  ansible.builtin.import_tasks: verify.yml
+  when: cert_manager_enabled | bool
+  tags: [cert_manager, cert_manager_verify]

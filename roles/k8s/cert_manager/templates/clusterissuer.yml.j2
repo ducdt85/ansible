@@ -1,0 +1,24 @@
+# ============================================================
+# cert-manager ACME ClusterIssuer manifest rendered by Ansible
+# Role: roles/k8s/cert_manager
+# Issuer: {{ cert_manager_issuer.name }}
+# ============================================================
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ cert_manager_issuer.name }}
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/managed-by: ansible
+spec:
+  acme:
+    # ACME directory URL (e.g. Let's Encrypt production or staging)
+    server: "{{ cert_manager_issuer.server }}"
+    # Contact email used for ACME account registration
+    email: "{{ cert_manager_issuer.email }}"
+    # Secret storing the ACME account private key
+    privateKeySecretRef:
+      name: "{{ cert_manager_issuer.private_key_secret_name | default(cert_manager_issuer.name ~ '-account-key') }}"
+    # One or more ACME challenge solvers (http01, dns01)
+    solvers:
+{{ cert_manager_issuer.solvers | to_nice_yaml(indent=2) | indent(6, true) }}

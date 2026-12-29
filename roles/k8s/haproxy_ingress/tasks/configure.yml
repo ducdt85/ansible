@@ -1,0 +1,54 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/tasks/configure.yml
+# Wait for controller readiness, then apply extra ConfigMaps
+# ============================================================
+
+# The controller Deployment must be fully available before applying resources
+- name: Wait for HAProxy Ingress controller Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ haproxy_ingress_fullname }}"
+    namespace: "{{ haproxy_ingress_namespace }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_controller_status
+  until: >
+    haproxy_ingress_controller_status.resources | length > 0 and
+    (haproxy_ingress_controller_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (haproxy_ingress_controller_status.resources[0].status.availableReplicas | default(0))
+      == (haproxy_ingress_controller_status.resources[0].status.replicas | default(0))
+  retries: "{{ haproxy_ingress_controller_wait_retries }}"
+  delay: "{{ haproxy_ingress_controller_wait_delay }}"
+  tags: [haproxy_ingress_configure]
+
+# Controller Service must have at least one ready endpoint to route traffic
+- name: Wait for HAProxy Ingress controller service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ haproxy_ingress_fullname }}"
+    namespace: "{{ haproxy_ingress_namespace }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_service_endpoints
+  until: >
+    haproxy_ingress_service_endpoints.resources | length > 0 and
+    (haproxy_ingress_service_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ haproxy_ingress_controller_wait_retries }}"
+  delay: "{{ haproxy_ingress_controller_wait_delay }}"
+  tags: [haproxy_ingress_configure]
+
+# Render and apply one ConfigMap per configured item (idempotent)
+- name: Apply HAProxy Ingress extra ConfigMaps
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/configmap.yml.j2"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  vars:
+    haproxy_ingress_config_map: "{{ item }}"
+  loop: "{{ haproxy_ingress_extra_config_maps }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: haproxy_ingress_extra_config_maps | length > 0
+  tags: [haproxy_ingress_configure, haproxy_ingress_configmaps]

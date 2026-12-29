@@ -1,0 +1,51 @@
+---
+# ============================================================
+# roles/k8s/cert_manager/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert cert-manager configuration is valid
+  ansible.builtin.assert:
+    that:
+      - cert_manager_chart_version | length > 0
+      - cert_manager_namespace | length > 0
+      - cert_manager_release_name | length > 0
+      - cert_manager_cluster_issuers is sequence
+    fail_msg: >
+      Invalid cert-manager configuration. Ensure chart version, namespace
+      and release name are set, and 'cert_manager_cluster_issuers' is a list.
+    quiet: true
+  tags: [cert_manager_preflight]
+
+# Every ClusterIssuer must have identity, ACME endpoint and solvers
+- name: Assert every cert-manager ClusterIssuer definition is well-formed
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is defined
+      - item.name | length > 0
+      - item.email is defined
+      - item.email | length > 0
+      - item.server is defined
+      - item.server | length > 0
+      - item.solvers is defined
+      - item.solvers is sequence
+      - item.solvers | length > 0
+    fail_msg: >
+      Each entry in 'cert_manager_cluster_issuers' must be a mapping with
+      non-empty 'name', 'email', 'server' and a non-empty 'solvers' list.
+    quiet: true
+  loop: "{{ cert_manager_cluster_issuers }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+  tags: [cert_manager_preflight]
+
+# Names become Kubernetes resource names, so duplicates are rejected early
+- name: Assert cert-manager ClusterIssuer names are unique
+  ansible.builtin.assert:
+    that:
+      - cert_manager_cluster_issuers | map(attribute='name') | list | length ==
+        cert_manager_cluster_issuers | map(attribute='name') | unique | list | length
+    fail_msg: "Duplicate names detected in 'cert_manager_cluster_issuers'."
+    quiet: true
+  tags: [cert_manager_preflight]

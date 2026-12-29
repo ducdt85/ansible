@@ -1,0 +1,35 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/staging/hosts playbooks/k8s/haproxy_ingress.yml -Dv \
+#   -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+#   --vault-password-file .vault_pass
+# Deploy and configure HAProxy Kubernetes Ingress Controller on a cluster.
+# Execution host must have Helm CLI and kubeconfig access.
+# ============================================================
+- name: Deploy HAProxy Ingress Controller on Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Controller chart settings (override via -e as needed)
+    haproxy_ingress_namespace: "haproxy-controller"
+    haproxy_ingress_values:
+      fullnameOverride: "haproxy-ingress"
+      controller:
+        replicaCount: 2
+        kind: Deployment
+        service:
+          type: LoadBalancer
+        ingressClass: "haproxy"
+        ingressClassResource:
+          name: "haproxy"
+
+    # Optional extra ConfigMaps applied after controller readiness
+    haproxy_ingress_extra_config_maps:
+      - name: "haproxy-error-pages"
+        data:
+          "503.http": "<html><body><h1>Service Unavailable</h1></body></html>"
+
+  roles:
+    - role: k8s/haproxy_ingress  # noqa: role-name[path]

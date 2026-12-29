@@ -1,4 +1,4 @@
-Dùng skill ansible-role-helm-builder tạo role triển khai cert-manager phiên bản v1.16.2"
+Dùng skill ansible-role-helm-builder tạo role triển khai cert-manager phiên bản v1.22.0"
 
 
 # 1. Trên host: lấy admin.conf từ master về ~/.kube/config

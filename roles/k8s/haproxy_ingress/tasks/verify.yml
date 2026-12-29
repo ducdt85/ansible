@@ -1,0 +1,99 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/tasks/verify.yml
+# Confirm controller, service, IngressClass and ConfigMaps exist
+# ============================================================
+
+- name: Read HAProxy Ingress controller Deployment
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ haproxy_ingress_fullname }}"
+    namespace: "{{ haproxy_ingress_namespace }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_deployment_result
+  tags: [haproxy_ingress_verify]
+
+- name: Assert HAProxy Ingress controller Deployment is ready
+  ansible.builtin.assert:
+    that:
+      - haproxy_ingress_deployment_result.resources | length > 0
+      - (haproxy_ingress_deployment_result.resources[0].status.availableReplicas | default(0)) >= 1
+    fail_msg: >
+      Deployment '{{ haproxy_ingress_fullname }}' was not found or has no
+      available replicas in namespace '{{ haproxy_ingress_namespace }}'.
+    quiet: true
+  tags: [haproxy_ingress_verify]
+
+- name: Read HAProxy Ingress controller Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ haproxy_ingress_fullname }}"
+    namespace: "{{ haproxy_ingress_namespace }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_service_result
+  tags: [haproxy_ingress_verify]
+
+- name: Assert HAProxy Ingress controller Service exists
+  ansible.builtin.assert:
+    that:
+      - haproxy_ingress_service_result.resources | length > 0
+    fail_msg: >
+      Service '{{ haproxy_ingress_fullname }}' was not found in namespace
+      '{{ haproxy_ingress_namespace }}'.
+    quiet: true
+  tags: [haproxy_ingress_verify]
+
+# IngressClass is cluster-scoped; assert the class used by Ingress exists
+- name: Read HAProxy IngressClass
+  kubernetes.core.k8s_info:
+    api_version: networking.k8s.io/v1
+    kind: IngressClass
+    name: "{{ haproxy_ingress_ingress_class }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_class_result
+  tags: [haproxy_ingress_verify]
+
+- name: Assert HAProxy IngressClass exists
+  ansible.builtin.assert:
+    that:
+      - haproxy_ingress_class_result.resources | length > 0
+    fail_msg: >
+      IngressClass '{{ haproxy_ingress_ingress_class }}' was not found in the
+      cluster. Ensure the HAProxy Ingress chart values configure the same
+      class name.
+    quiet: true
+  tags: [haproxy_ingress_verify]
+
+- name: Read applied HAProxy Ingress extra ConfigMaps
+  kubernetes.core.k8s_info:
+    kind: ConfigMap
+    namespace: "{{ haproxy_ingress_namespace }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_configmaps_result
+  when: haproxy_ingress_extra_config_maps | length > 0
+  tags: [haproxy_ingress_verify]
+
+- name: Collect existing extra ConfigMap names
+  ansible.builtin.set_fact:
+    haproxy_ingress_existing_configmap_names: >-
+      {{ haproxy_ingress_configmaps_result.resources | map(attribute='metadata.name') | list }}
+  when: haproxy_ingress_extra_config_maps | length > 0
+  tags: [haproxy_ingress_verify]
+
+- name: Assert all configured extra ConfigMaps exist
+  ansible.builtin.assert:
+    that:
+      - >-
+        haproxy_ingress_existing_configmap_names is superset(
+          haproxy_ingress_extra_config_maps | map(attribute='name') | list
+        )
+    fail_msg: >
+      One or more extra ConfigMaps were not found in namespace
+      '{{ haproxy_ingress_namespace }}'.
+    quiet: true
+  when: haproxy_ingress_extra_config_maps | length > 0
+  tags: [haproxy_ingress_verify]

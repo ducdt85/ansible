@@ -1,0 +1,30 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/staging/hosts playbooks/k8s/cert_manager.yml -Dv \
+#   -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+#   --vault-password-file .vault_pass
+# Deploy and configure cert-manager v1.22.0 on a Kubernetes cluster.
+# Execution host must have Helm CLI and kubeconfig access.
+# ============================================================
+- name: Deploy cert-manager on Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # cert-manager chart settings (override via -e as needed)
+    cert_manager_namespace: "cert-manager"
+    cert_manager_chart_version: "v1.22.0"
+
+    # Optional ACME ClusterIssuers applied after webhook readiness
+    cert_manager_cluster_issuers:
+      - name: "letsencrypt-prod"
+        email: "admin@example.com"
+        server: "https://acme-v02.api.letsencrypt.org/directory"
+        solvers:
+          - http01:
+              ingress:
+                ingressClassName: haproxy
+
+  roles:
+    - role: k8s/cert_manager  # noqa: role-name[path]

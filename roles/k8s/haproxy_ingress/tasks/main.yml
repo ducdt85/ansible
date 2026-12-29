@@ -1,0 +1,24 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/tasks/main.yml
+# Orchestrates preflight checks, installation, configuration and verification
+# ============================================================
+
+- name: Run preflight validation for HAProxy Ingress Controller
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [haproxy_ingress, haproxy_ingress_preflight, always]
+
+- name: Install HAProxy Ingress Controller Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when: haproxy_ingress_enabled | bool
+  tags: [haproxy_ingress, haproxy_ingress_install]
+
+- name: Configure HAProxy Ingress Controller resources
+  ansible.builtin.import_tasks: configure.yml
+  when: haproxy_ingress_enabled | bool
+  tags: [haproxy_ingress, haproxy_ingress_configure]
+
+- name: Verify HAProxy Ingress Controller resources
+  ansible.builtin.import_tasks: verify.yml
+  when: haproxy_ingress_enabled | bool
+  tags: [haproxy_ingress, haproxy_ingress_verify]

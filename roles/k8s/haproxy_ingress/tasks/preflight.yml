@@ -1,0 +1,50 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert HAProxy Ingress Controller configuration is valid
+  ansible.builtin.assert:
+    that:
+      - haproxy_ingress_chart_version | length > 0
+      - haproxy_ingress_namespace | length > 0
+      - haproxy_ingress_release_name | length > 0
+      - haproxy_ingress_fullname | length > 0
+      - haproxy_ingress_ingress_class | length > 0
+      - haproxy_ingress_extra_config_maps is sequence
+    fail_msg: >
+      Invalid HAProxy Ingress Controller configuration. Ensure chart version,
+      namespace, release name, fullname and ingress class are set, and
+      'haproxy_ingress_extra_config_maps' is a list.
+    quiet: true
+  tags: [haproxy_ingress_preflight]
+
+# Every extra ConfigMap must have a name and a non-empty data mapping
+- name: Assert every HAProxy Ingress extra ConfigMap definition is well-formed
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is defined
+      - item.name | length > 0
+      - item.data is defined
+      - item.data is mapping
+      - item.data | length > 0
+    fail_msg: >
+      Each entry in 'haproxy_ingress_extra_config_maps' must be a mapping
+      with a non-empty 'name' and a non-empty 'data' mapping.
+    quiet: true
+  loop: "{{ haproxy_ingress_extra_config_maps }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+  tags: [haproxy_ingress_preflight]
+
+# ConfigMap names are Kubernetes resource names, so duplicates are rejected early
+- name: Assert HAProxy Ingress extra ConfigMap names are unique
+  ansible.builtin.assert:
+    that:
+      - haproxy_ingress_extra_config_maps | map(attribute='name') | list | length ==
+        haproxy_ingress_extra_config_maps | map(attribute='name') | unique | list | length
+    fail_msg: "Duplicate names detected in 'haproxy_ingress_extra_config_maps'."
+    quiet: true
+  tags: [haproxy_ingress_preflight]

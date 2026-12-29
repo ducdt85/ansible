@@ -1,0 +1,18 @@
+# ============================================================
+# ConfigMap manifest rendered by Ansible
+# Role: roles/k8s/haproxy_ingress
+# ConfigMap: {{ haproxy_ingress_config_map.name }}
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ haproxy_ingress_config_map.name }}
+  namespace: {{ haproxy_ingress_namespace }}
+  labels:
+    app.kubernetes.io/name: haproxy-ingress
+    app.kubernetes.io/managed-by: ansible
+data:
+  # User-supplied key/value entries (e.g. HAProxy snippets or error pages)
+{% for key, value in haproxy_ingress_config_map.data.items() %}
+  {{ key }}: {{ value | string | to_json }}
+{% endfor %}

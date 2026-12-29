@@ -1,0 +1,25 @@
+---
+# ============================================================
+# roles/k8s/cert_manager/tasks/install.yml
+# Delegate Helm repository + chart installation to helm_base
+# ============================================================
+
+- name: Deploy cert-manager Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ cert_manager_release_name }}"
+    helm_base_namespace: "{{ cert_manager_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ cert_manager_chart_repo_name }}"
+    helm_base_repo_url: "{{ cert_manager_chart_repo_url }}"
+    helm_base_chart_ref: "{{ cert_manager_chart_ref }}"
+    helm_base_chart_version: "{{ cert_manager_chart_version }}"
+    helm_base_kubeconfig: "{{ cert_manager_kubeconfig }}"
+    helm_base_context: "{{ cert_manager_kube_context }}"
+    helm_base_values: "{{ cert_manager_values }}"
+    helm_base_atomic: "{{ cert_manager_atomic }}"
+    helm_base_wait: "{{ cert_manager_wait }}"
+    helm_base_wait_timeout: "{{ cert_manager_wait_timeout }}"
+  tags: [cert_manager_install]

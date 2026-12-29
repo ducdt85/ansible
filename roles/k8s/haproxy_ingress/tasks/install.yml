@@ -1,0 +1,25 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/tasks/install.yml
+# Delegate Helm repository + chart installation to helm_base
+# ============================================================
+
+- name: Deploy HAProxy Ingress Controller Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ haproxy_ingress_release_name }}"
+    helm_base_namespace: "{{ haproxy_ingress_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ haproxy_ingress_chart_repo_name }}"
+    helm_base_repo_url: "{{ haproxy_ingress_chart_repo_url }}"
+    helm_base_chart_ref: "{{ haproxy_ingress_chart_ref }}"
+    helm_base_chart_version: "{{ haproxy_ingress_chart_version }}"
+    helm_base_kubeconfig: "{{ haproxy_ingress_kubeconfig }}"
+    helm_base_context: "{{ haproxy_ingress_kube_context }}"
+    helm_base_values: "{{ haproxy_ingress_values }}"
+    helm_base_atomic: "{{ haproxy_ingress_atomic }}"
+    helm_base_wait: "{{ haproxy_ingress_wait }}"
+    helm_base_wait_timeout: "{{ haproxy_ingress_wait_timeout }}"
+  tags: [haproxy_ingress_install]

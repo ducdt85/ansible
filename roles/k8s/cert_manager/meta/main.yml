@@ -1,0 +1,30 @@
+---
+# ============================================================
+# roles/k8s/cert_manager/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: cert_manager
+  author: DevOps Platform Team
+  description: >-
+    Install and configure cert-manager on Kubernetes via Helm to
+    automatically provision and renew TLS certificates, with optional
+    ACME ClusterIssuer definitions.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - certmanager
+    - certificates
+    - tls
+    - helm
+
+# helm_base handles Helm repository registration, version-pinned chart
+# install/upgrade and pod readiness; it is invoked via include_role in
+# tasks/install.yml so callers keep full control over variable scoping.
+dependencies: []

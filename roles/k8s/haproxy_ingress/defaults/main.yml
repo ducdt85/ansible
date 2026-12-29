@@ -1,0 +1,59 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/defaults/main.yml
+# Default variables for the HAProxy Ingress Controller role
+# (prefix: haproxy_ingress_)
+# ============================================================
+
+# Master switch to enable/disable the role (useful for inventory toggles)
+haproxy_ingress_enabled: true
+
+# --- Release identity ----------------------------------------
+# Helm release name and target namespace for controller components
+haproxy_ingress_release_name: "haproxy-ingress"
+haproxy_ingress_namespace: "haproxy-controller"
+# Resource name prefix (Deployment/Service) set via chart fullnameOverride
+haproxy_ingress_fullname: "haproxy-ingress"
+
+# --- Helm chart repository & version -------------------------
+# Chart is pinned by default to guarantee reproducible production rollouts
+haproxy_ingress_chart_repo_name: "haproxytech"
+haproxy_ingress_chart_repo_url: "https://haproxytech.github.io/helm-charts"
+haproxy_ingress_chart_ref: "haproxytech/kubernetes-ingress"
+haproxy_ingress_chart_version: "1.58.3"
+
+# --- IngressClass --------------------------------------------
+# Name of the IngressClass resource and class matched by Ingress objects
+haproxy_ingress_ingress_class: "haproxy"
+
+# Extra Helm values merged into the chart release (dict inline)
+haproxy_ingress_values:
+  fullnameOverride: "{{ haproxy_ingress_fullname }}"
+  controller:
+    replicaCount: 2
+    service:
+      type: LoadBalancer
+    ingressClass: "{{ haproxy_ingress_ingress_class }}"
+    ingressClassResource:
+      name: "{{ haproxy_ingress_ingress_class }}"
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+haproxy_ingress_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+haproxy_ingress_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+haproxy_ingress_atomic: true
+haproxy_ingress_wait: true
+haproxy_ingress_wait_timeout: "10m0s"
+
+# --- Readiness waits (controller Deployment / Service endpoints) ---
+haproxy_ingress_controller_wait_retries: 30
+haproxy_ingress_controller_wait_delay: 10
+
+# --- Extra ConfigMaps ----------------------------------------
+# Optional list of ConfigMaps applied after install (e.g. HAProxy
+# configuration snippets or custom error pages). Each item supports:
+#   name (required, unique)
+#   data (required, non-empty dict of key/value strings)
+haproxy_ingress_extra_config_maps: []

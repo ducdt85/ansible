@@ -1,0 +1,89 @@
+---
+# ============================================================
+# roles/k8s/cert_manager/tasks/configure.yml
+# Wait for cert-manager readiness, then apply ClusterIssuers
+# ============================================================
+
+# The controller must be fully available before custom resources are applied
+- name: Wait for cert-manager controller Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ cert_manager_release_name }}"
+    namespace: "{{ cert_manager_namespace }}"
+    kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
+    context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  register: cert_manager_controller_status
+  until: >
+    cert_manager_controller_status.resources | length > 0 and
+    (cert_manager_controller_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (cert_manager_controller_status.resources[0].status.availableReplicas | default(0))
+      == (cert_manager_controller_status.resources[0].status.replicas | default(0))
+  retries: "{{ cert_manager_controller_wait_retries }}"
+  delay: "{{ cert_manager_controller_wait_delay }}"
+  tags: [cert_manager_configure]
+
+# The webhook Deployment must be ready before issuing CRs
+- name: Wait for cert-manager webhook Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ cert_manager_release_name }}-webhook"
+    namespace: "{{ cert_manager_namespace }}"
+    kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
+    context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  register: cert_manager_webhook_status
+  until: >
+    cert_manager_webhook_status.resources | length > 0 and
+    (cert_manager_webhook_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (cert_manager_webhook_status.resources[0].status.availableReplicas | default(0))
+      == (cert_manager_webhook_status.resources[0].status.replicas | default(0))
+  retries: "{{ cert_manager_controller_wait_retries }}"
+  delay: "{{ cert_manager_controller_wait_delay }}"
+  tags: [cert_manager_configure]
+
+# The cainjector Deployment injects CA bundles into webhook configurations
+- name: Wait for cert-manager cainjector Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ cert_manager_release_name }}-cainjector"
+    namespace: "{{ cert_manager_namespace }}"
+    kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
+    context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  register: cert_manager_cainjector_status
+  until: >
+    cert_manager_cainjector_status.resources | length > 0 and
+    (cert_manager_cainjector_status.resources[0].status.availableReplicas | default(0)) >= 1
+  retries: "{{ cert_manager_controller_wait_retries }}"
+  delay: "{{ cert_manager_controller_wait_delay }}"
+  tags: [cert_manager_configure]
+
+# The validating webhook must be serving before ClusterIssuers are applied,
+# otherwise creation fails with a webhook timeout.
+- name: Wait for cert-manager webhook service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ cert_manager_release_name }}-webhook"
+    namespace: "{{ cert_manager_namespace }}"
+    kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
+    context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  register: cert_manager_webhook_endpoints
+  until: >
+    cert_manager_webhook_endpoints.resources | length > 0 and
+    (cert_manager_webhook_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ cert_manager_controller_wait_retries }}"
+  delay: "{{ cert_manager_controller_wait_delay }}"
+  tags: [cert_manager_configure]
+
+# Render and apply one ClusterIssuer per configured item (idempotent)
+- name: Apply cert-manager ClusterIssuer resources
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/clusterissuer.yml.j2"
+    kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
+    context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  vars:
+    cert_manager_issuer: "{{ item }}"
+  loop: "{{ cert_manager_cluster_issuers }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: cert_manager_cluster_issuers | length > 0
+  tags: [cert_manager_configure, cert_manager_issuers]
