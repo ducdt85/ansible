@@ -1,0 +1,44 @@
+# ============================================================
+# roles/loadbalancer/vars/main.yml — Internal computed variables
+# ============================================================
+
+# --- OS Detection (inherited from common role) -----------------
+# distribution_family, pkg_mgr, etc. from common/vars/main.yml
+distribution_family: "{{ ansible_os_family }}"
+
+# --- Package Names by Distribution ------------------------------
+haproxy_packages:
+  Debian:
+    - "haproxy"
+  RedHat:
+    - "haproxy"
+  Suse:
+    - "haproxy"
+  Archlinux:
+    - "haproxy"
+
+# --- Service Names by Distribution ------------------------------
+service_names:
+  haproxy:
+    Debian: "haproxy"
+    RedHat: "haproxy"
+    Suse: "haproxy"
+    Archlinux: "haproxy"
+
+# --- Configuration Paths by Distribution ------------------------
+config_paths:
+  haproxy_cfg:
+    Debian: "/etc/haproxy/haproxy.cfg"
+    RedHat: "/etc/haproxy/haproxy.cfg"
+    Suse: "/etc/haproxy/haproxy.cfg"
+    Archlinux: "/etc/haproxy/haproxy.cfg"
+  haproxy_chroot:
+    Debian: "/var/lib/haproxy"
+    RedHat: "/var/lib/haproxy"
+    Suse: "/var/lib/haproxy"
+    Archlinux: "/var/lib/haproxy"
+
+# --- Resolved values for templates ------------------------------
+haproxy_service: "{{ service_names.haproxy[distribution_family] }}"
+haproxy_cfg_path: "{{ config_paths.haproxy_cfg[distribution_family] }}"
+haproxy_chroot_path: "{{ config_paths.haproxy_chroot[distribution_family] }}"

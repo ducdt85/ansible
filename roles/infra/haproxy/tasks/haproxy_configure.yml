@@ -1,0 +1,37 @@
+---
+- name: "HAProxy | Ensure chroot directory exists"
+  ansible.builtin.file:
+    path: "{{ haproxy_chroot_path }}"
+    state: directory
+    mode: "0755"
+
+- name: "HAProxy | Combine SSL certificate and key into single PEM"
+  ansible.builtin.shell:
+    cmd: "cat {{ lb_ssl_cert_path }} {{ lb_ssl_key_path }} > {{ haproxy_combined_pem_path }}"
+  when: lb_ssl_enabled | bool
+  changed_when: true
+  notify: Reload loadbalancer
+
+- name: "HAProxy | Secure combined PEM permissions"
+  ansible.builtin.file:
+    path: "{{ haproxy_combined_pem_path }}"
+    owner: root
+    group: haproxy
+    mode: "0640"
+  when: lb_ssl_enabled | bool
+
+- name: "HAProxy | Deploy configuration"
+  ansible.builtin.template:
+    src: haproxy_lb.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "haproxy -c -f %s"
+  notify: Reload loadbalancer
+
+- name: "HAProxy | Ensure service is enabled and running"
+  ansible.builtin.service:
+    name: haproxy
+    state: started
+    enabled: true

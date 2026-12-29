@@ -1,0 +1,14 @@
+# ============================================================
+# roles/loadbalancer/tasks/main.yml — HAProxy load balancer
+# Cross-platform compatible (Debian, RedHat, SUSE, Arch)
+# ============================================================
+
+---
+- name: Validate supported load balancer provider
+  ansible.builtin.assert:
+    that:
+      - lb_provider in ['haproxy', 'nginx']
+    fail_msg: "lb_provider must be either 'haproxy' or 'nginx'"
+
+- name: Include provider-specific tasks
+  ansible.builtin.include_tasks: "{{ lb_provider }}_configure.yml"

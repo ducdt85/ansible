@@ -1,0 +1,17 @@
+# ============================================================
+# roles/loadbalancer/handlers/main.yml — triggered by notify:
+# Cross-platform service management
+# ============================================================
+
+---
+- name: Reload loadbalancer
+  ansible.builtin.systemd:
+    name: "{{ lb_provider }}"
+    state: reloaded
+    enabled: true
+
+- name: Restart loadbalancer
+  ansible.builtin.systemd:
+    name: "{{ lb_provider }}"
+    state: restarted
+    enabled: true
