@@ -1,7 +1,7 @@
 # {{ ansible_managed }}
 [Service]
 ExecStart=
-ExecStart=/usr/sbin/haproxy -Ws -f {{ haproxy_main_config_file }} -f {{ haproxy_confd_dir }} -p /run/haproxy.pid
+ExecStart=/usr/sbin/haproxy -Ws -f {{ haproxy_main_config_file }} -f {{ haproxy_confd_dir }} -p /run/haproxy.pid -S /run/haproxy-master.sock
 ExecReload=
 ExecReload=/usr/sbin/haproxy -f {{ haproxy_main_config_file }} -f {{ haproxy_confd_dir }} -c -q
 ExecReload=/bin/kill -USR2 $MAINPID

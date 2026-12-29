@@ -39,6 +39,7 @@
     mode: "0644"
   notify:
     - Reload systemd daemon
+    - Restart haproxy service
     - Validate and reload haproxy
 
 # Overwrite section
