@@ -1,0 +1,24 @@
+---
+# ============================================================
+# roles/k8s/longhorn/tasks/main.yml
+# Orchestrates preflight checks, installation, configuration and verification
+# ============================================================
+
+- name: Run preflight validation for Longhorn
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [longhorn, longhorn_preflight, always]
+
+- name: Install Longhorn Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when: longhorn_enabled | bool
+  tags: [longhorn, longhorn_install]
+
+- name: Configure Longhorn recurring jobs
+  ansible.builtin.import_tasks: configure.yml
+  when: longhorn_enabled | bool
+  tags: [longhorn, longhorn_configure]
+
+- name: Verify Longhorn resources
+  ansible.builtin.import_tasks: verify.yml
+  when: longhorn_enabled | bool
+  tags: [longhorn, longhorn_verify]

@@ -1,0 +1,52 @@
+---
+# ============================================================
+# roles/k8s/longhorn/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert Longhorn configuration is valid
+  ansible.builtin.assert:
+    that:
+      - longhorn_chart_version | length > 0
+      - longhorn_namespace | length > 0
+      - longhorn_release_name | length > 0
+      - longhorn_storage_class_name | length > 0
+      - longhorn_recurring_jobs is sequence
+    fail_msg: >
+      Invalid Longhorn configuration. Ensure 'longhorn_chart_version',
+      'longhorn_namespace', 'longhorn_release_name' and
+      'longhorn_storage_class_name' are set, and 'longhorn_recurring_jobs'
+      is a list.
+    quiet: true
+  tags: [longhorn_preflight]
+
+# Every recurring job must expose a name, a schedule and a valid task type
+- name: Assert every Longhorn recurring job definition is well-formed
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.name is defined
+      - item.name | length > 0
+      - item.cron is defined
+      - item.cron | length > 0
+      - item.task is defined
+      - item.task in ['backup', 'snapshot', 'snapshot-force', 'backup-force']
+    fail_msg: >
+      Each entry in 'longhorn_recurring_jobs' must be a mapping with a
+      non-empty 'name', a non-empty 'cron' expression and a 'task' set to
+      one of: backup, snapshot, snapshot-force, backup-force.
+    quiet: true
+  loop: "{{ longhorn_recurring_jobs }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
+  tags: [longhorn_preflight]
+
+# Job names become Kubernetes resource names, so duplicates are rejected early
+- name: Assert Longhorn recurring job names are unique
+  ansible.builtin.assert:
+    that:
+      - longhorn_recurring_jobs | map(attribute='name') | list | length ==
+        longhorn_recurring_jobs | map(attribute='name') | unique | list | length
+    fail_msg: "Duplicate job names detected in 'longhorn_recurring_jobs'."
+    quiet: true
+  tags: [longhorn_preflight]

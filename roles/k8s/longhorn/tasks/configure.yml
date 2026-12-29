@@ -1,0 +1,75 @@
+---
+# ============================================================
+# roles/k8s/longhorn/tasks/configure.yml
+# Wait for Longhorn readiness, then apply recurring jobs
+# ============================================================
+
+# longhorn-manager runs as a DaemonSet on every node, so wait until every
+# scheduled instance is ready before applying custom resources.
+- name: Wait for longhorn-manager DaemonSet to become ready
+  kubernetes.core.k8s_info:
+    kind: DaemonSet
+    name: "{{ longhorn_release_name }}-manager"
+    namespace: "{{ longhorn_namespace }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_manager_status
+  until: >
+    longhorn_manager_status.resources | length > 0 and
+    (longhorn_manager_status.resources[0].status.desiredNumberScheduled | default(0)) > 0 and
+    (longhorn_manager_status.resources[0].status.numberReady | default(0))
+      == (longhorn_manager_status.resources[0].status.desiredNumberScheduled | default(0))
+  retries: "{{ longhorn_controller_wait_retries }}"
+  delay: "{{ longhorn_controller_wait_delay }}"
+  tags: [longhorn_configure]
+
+# The driver deployer creates the CSI DaemonSet and provisioner components;
+# wait until it has at least one available replica.
+- name: Wait for longhorn-driver-deployer Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ longhorn_release_name }}-driver-deployer"
+    namespace: "{{ longhorn_namespace }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_driver_status
+  until: >
+    longhorn_driver_status.resources | length > 0 and
+    (longhorn_driver_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (longhorn_driver_status.resources[0].status.availableReplicas | default(0))
+      == (longhorn_driver_status.resources[0].status.replicas | default(0))
+  retries: "{{ longhorn_controller_wait_retries }}"
+  delay: "{{ longhorn_controller_wait_delay }}"
+  tags: [longhorn_configure]
+
+# The admission webhook must be serving before CRs are applied, otherwise
+# RecurringJob creation can fail with a webhook timeout.
+- name: Wait for Longhorn admission webhook service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ longhorn_release_name }}-admission-webhook"
+    namespace: "{{ longhorn_namespace }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_webhook_endpoints
+  until: >
+    longhorn_webhook_endpoints.resources | length > 0 and
+    (longhorn_webhook_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ longhorn_controller_wait_retries }}"
+  delay: "{{ longhorn_controller_wait_delay }}"
+  tags: [longhorn_configure]
+
+# Render and apply one RecurringJob per configured item (idempotent)
+- name: Apply Longhorn RecurringJob resources
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/recurringjob.yml.j2"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  vars:
+    longhorn_recurring_job: "{{ item }}"
+  loop: "{{ longhorn_recurring_jobs }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: longhorn_recurring_jobs | length > 0
+  tags: [longhorn_configure, longhorn_recurring_jobs]

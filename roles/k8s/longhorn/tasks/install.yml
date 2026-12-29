@@ -1,0 +1,25 @@
+---
+# ============================================================
+# roles/k8s/longhorn/tasks/install.yml
+# Delegate Helm repository + chart installation to helm_base
+# ============================================================
+
+- name: Deploy Longhorn Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ longhorn_release_name }}"
+    helm_base_namespace: "{{ longhorn_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ longhorn_chart_repo_name }}"
+    helm_base_repo_url: "{{ longhorn_chart_repo_url }}"
+    helm_base_chart_ref: "{{ longhorn_chart_ref }}"
+    helm_base_chart_version: "{{ longhorn_chart_version }}"
+    helm_base_kubeconfig: "{{ longhorn_kubeconfig }}"
+    helm_base_context: "{{ longhorn_kube_context }}"
+    helm_base_values: "{{ longhorn_values }}"
+    helm_base_atomic: "{{ longhorn_atomic }}"
+    helm_base_wait: "{{ longhorn_wait }}"
+    helm_base_wait_timeout: "{{ longhorn_wait_timeout }}"
+  tags: [longhorn_install]

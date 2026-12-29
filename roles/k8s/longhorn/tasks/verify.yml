@@ -1,0 +1,71 @@
+---
+# ============================================================
+# roles/k8s/longhorn/tasks/verify.yml
+# Confirm Longhorn components, StorageClass and recurring jobs exist
+# ============================================================
+
+- name: Read applied Longhorn RecurringJobs
+  kubernetes.core.k8s_info:
+    api_version: longhorn.io/v1beta2
+    kind: RecurringJob
+    namespace: "{{ longhorn_namespace }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_jobs_result
+  when: longhorn_recurring_jobs | length > 0
+  tags: [longhorn_verify]
+
+# Collect names first to avoid YAML/Jinja precedence issues in assert expressions
+- name: Collect existing Longhorn RecurringJob names
+  ansible.builtin.set_fact:
+    longhorn_existing_job_names: >-
+      {{ longhorn_jobs_result.resources | map(attribute='metadata.name') | list }}
+  when: longhorn_recurring_jobs | length > 0
+  tags: [longhorn_verify]
+
+- name: Assert all configured Longhorn RecurringJobs exist
+  ansible.builtin.assert:
+    that:
+      - longhorn_existing_job_names is superset(longhorn_recurring_jobs | map(attribute='name') | list)
+    fail_msg: >
+      One or more Longhorn RecurringJob resources were not found in namespace
+      '{{ longhorn_namespace }}'.
+    quiet: true
+  when: longhorn_recurring_jobs | length > 0
+  tags: [longhorn_verify]
+
+# The chart creates the StorageClass used by Longhorn persistent volumes
+- name: Read Longhorn StorageClass
+  kubernetes.core.k8s_info:
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+    name: "{{ longhorn_storage_class_name }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_storage_class_result
+  tags: [longhorn_verify]
+
+- name: Assert Longhorn StorageClass exists
+  ansible.builtin.assert:
+    that:
+      - longhorn_storage_class_result.resources | length > 0
+    fail_msg: >
+      StorageClass '{{ longhorn_storage_class_name }}' was not found in the
+      cluster. Ensure the Longhorn chart installed correctly.
+    quiet: true
+  tags: [longhorn_verify]
+
+# Verify the StorageClass default annotation matches the requested setting
+- name: Assert Longhorn StorageClass default annotation is correct
+  ansible.builtin.assert:
+    that:
+      - >-
+        (longhorn_storage_class_result.resources[0].metadata.annotations | default({}))
+        .get('storageclass.kubernetes.io/is-default-class', 'false')
+        == (longhorn_default_class | bool | string | lower)
+    fail_msg: >
+      StorageClass '{{ longhorn_storage_class_name }}' default-class annotation
+      does not match 'longhorn_default_class' ({{ longhorn_default_class }}).
+      Adjust the chart values so the StorageClass default state matches.
+    quiet: true
+  tags: [longhorn_verify]
