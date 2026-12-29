@@ -88,15 +88,29 @@ k8s_api_lb_unicast_src_ip: >-
   }}
 
 # HAProxy tuning
-k8s_api_lb_maxconn: 20000
+haproxy_global_maxconn: 20000
+haproxy_defaults_timeout_connect: "5s"
+haproxy_defaults_timeout_client: "50s"
+haproxy_defaults_timeout_server: "50s"
+haproxy_defaults_timeout_check: "5s"
+
+# HAProxy built-in statistics page settings
+haproxy_stats_enabled: true
+haproxy_stats_bind_address: "0.0.0.0"
+haproxy_stats_port: 8888
+haproxy_stats_uri: "/stats"
+haproxy_stats_refresh: "10s"
+haproxy_stats_realm: "HAProxy\\ Statistics"
+haproxy_stats_username: "admin"
+haproxy_stats_password: "admin"
+haproxy_stats_hide_version: true
+haproxy_stats_admin: false
+
+# HAProxy k8s api lb
 k8s_api_lb_balance_algorithm: "roundrobin"
 k8s_api_lb_backend_check_interval: 3
 k8s_api_lb_backend_check_rise: 2
 k8s_api_lb_backend_check_fall: 3
-k8s_api_lb_timeout_connect: "5s"
-k8s_api_lb_timeout_client: "50s"
-k8s_api_lb_timeout_server: "50s"
-k8s_api_lb_timeout_check: "5s"
 
 # Keepalived health check (đi qua HAProxy nội bộ tới /healthz của API server)
 k8s_api_lb_healthcheck_enabled: true

@@ -12,7 +12,7 @@ global
     user haproxy
     group haproxy
     daemon
-    maxconn {{ k8s_api_lb_maxconn | default(20000) }}
+    maxconn {{ haproxy_global_maxconn | default(20000) }}
 
 defaults
     log global
@@ -21,10 +21,28 @@ defaults
     option dontlognull
     option redispatch
     retries 3
-    timeout connect {{ k8s_api_lb_timeout_connect | default('5s') }}
-    timeout client {{ k8s_api_lb_timeout_client | default('50s') }}
-    timeout server {{ k8s_api_lb_timeout_server | default('50s') }}
-    timeout check {{ k8s_api_lb_timeout_check | default('5s') }}
+    timeout connect {{ haproxy_defaults_timeout_connect | default('5s') }}
+    timeout client {{ haproxy_defaults_timeout_client | default('50s') }}
+    timeout server {{ haproxy_defaults_timeout_server | default('50s') }}
+    timeout check {{ haproxy_defaults_timeout_check | default('5s') }}
+
+{% if haproxy_stats_enabled | bool %}
+listen stats
+    bind {{ haproxy_stats_bind_address }}:{{ haproxy_stats_port }}
+    mode http
+    option httplog
+    stats enable
+    stats uri {{ haproxy_stats_uri }}
+    stats refresh {{ haproxy_stats_refresh }}
+    stats realm {{ haproxy_stats_realm }}
+    stats auth {{ haproxy_stats_username }}:{{ haproxy_stats_password }}
+{% if haproxy_stats_hide_version | bool %}
+    stats hide-version
+{% endif %}
+{% if haproxy_stats_admin | bool %}
+    stats admin if TRUE
+{% endif %}
+{% endif %}
 
 frontend k8s_api_frontend
     bind *:{{ k8s_control_plane_endpoint_port | default(6443) }}
