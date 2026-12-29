@@ -17,7 +17,7 @@
         - always
 
   roles:
-    - role: minio
+    - role: infra/minio
 
 - name: Configure HAProxy load balancer for MinIO cluster
   hosts: loadbalancers
