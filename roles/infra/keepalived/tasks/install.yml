@@ -1,0 +1,10 @@
+---
+- name: Install keepalived packages via base pkg_install role
+  ansible.builtin.include_role:
+    name: "{{ keepalived_pkg_install_role }}"
+  vars:
+    pkg_install_list: "{{ keepalived_pkg_install_list }}"
+
+- name: Record that keepalived base setup is complete on this host
+  ansible.builtin.set_fact:
+    _keepalived_base_initialized: true    

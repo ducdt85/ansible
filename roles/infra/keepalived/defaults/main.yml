@@ -16,6 +16,13 @@ keepalived_sysctl_nonlocal_bind: true
 keepalived_router_name: "{{ inventory_hostname }}"
 keepalived_script_user: root
 
+# Role base
+keepalived_pkg_install_role: "base/pkg_install"
+keepalived_pkg_install_list:
+  - keepalived
+  - psmisc
+keepalived_firewall_role: "base/firewall"  
+
 # Email notifications (leave empty to disable)
 keepalived_notification_email: []
 keepalived_notification_email_from: "keepalived@{{ ansible_facts['fqdn'] }}"

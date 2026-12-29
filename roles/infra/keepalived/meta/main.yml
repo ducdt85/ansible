@@ -41,12 +41,4 @@ galaxy_info:
     - failover
     - cross-platform
 
-dependencies:
-  - role: pkg_install
-    vars:
-      pkg_install_list:
-        - keepalived
-        - psmisc
-    tags:
-      - install
-      - keepalived_install    
+dependencies: []

@@ -2,6 +2,14 @@
 # roles/keepalived/tasks/main.yml — main task orchestration
 # ============================================================
 ---
+- name: Run base installation and systemd override setup once per host
+  ansible.builtin.include_tasks:
+    file: install.yml
+  when: not (_keepalived_base_initialized | default(false))
+  tags:
+    - install
+    - keepalived_install
+
 - name: Configure Keepalived and kernel parameters
   ansible.builtin.import_tasks: configure.yml
   tags:
