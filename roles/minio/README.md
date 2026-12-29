@@ -146,3 +146,117 @@ ansible-playbook -i inventories/staging/hosts playbooks/minio.yml \
   --vault-password-file .vault_pass \
   -t "config"
 ```
+
+---
+
+## Checking 
+
+Để kiểm tra cụm **MinIO Cluster** hoạt động ổn định và đúng cấu hình sau khi chạy xong Ansible playbook, bạn thực hiện tuần tự các bước kiểm tra từ tầng hạ tầng (OS/Disk) đến dịch vụ (Service/API) và dữ liệu (Replication/Read-Write) dưới đây:
+
+* * * * *
+
+1\. Kiểm tra ổ đĩa và Mount points (Tầng OS)
+
+SSH vào từng node (`minio-01`, `minio-02`, ...) để đảm bảo ổ đĩa đã được format chuẩn **XFS**, mount đúng đường dẫn và tự động mount lại khi reboot:
+
+bash
+
+```
+# Kiểm tra định dạng XFS và điểm mount /mnt/disk1, /mnt/disk2
+df -Th | grep /mnt/disk
+
+# Kiểm tra cấu hình tự động mount trong /etc/fstab (nên dùng UUID)
+grep /mnt/disk /etc/fstab
+
+# Kiểm tra quyền sở hữu thư mục (phải thuộc về user chạy minio, thường là minio-user)
+ls -ld /mnt/disk1 /mnt/disk2
+
+```
+
+Hãy thận trọng khi sử dụng mã.
+
+*Kết quả mong đợi:* Cả 2 ổ đều hiện `xfs`, quyền sở hữu thuộc user/group của MinIO và có mặt trong `/etc/fstab`.
+
+* * * * *
+
+2\. Kiểm tra dịch vụ MinIO và Port (Tầng Service)
+
+Xác nhận `systemd` service đang chạy ổn định và không có lỗi khởi động hoặc lỗi kết nối giữa các node:
+
+bash
+
+```
+# Kiểm tra trạng thái service
+sudo systemctl status minio
+
+# Xem log khởi động (tìm các cảnh báo về quyền truy cập hoặc kết nối peer)
+sudo journalctl -u minio -n 50 --no-pager
+
+# Kiểm tra các port đang lắng nghe (thường là 9000 cho API và 9001 cho Console)
+sudo ss -tulpn | grep minio
+
+```
+
+Hãy thận trọng khi sử dụng mã.
+
+*Kết quả mong đợi:* Trạng thái `active (running)`, log hiển thị đầy đủ số lượng drives online (ví dụ: `4 drives online, 0 drives offline` nếu có 2 node x 2 disk).
+
+* * * * *
+
+3\. Kiểm tra Healthcheck qua HTTP API
+
+Chạy lệnh `curl` từ máy host (hoặc từ node bất kỳ trong cụm) để kiểm tra tình trạng sẵn sàng của từng node:
+
+bash
+
+```
+# Kiểm tra node sẵn sàng nhận traffic (trả về HTTP 200 OK)
+curl -I http://<IP_NODE_1>:9000/minio/health/live
+
+# Kiểm tra khả năng đọc/ghi của cụm (trả về HTTP 200 OK)
+curl -I http://<IP_NODE_1>:9000/minio/health/cluster
+
+```
+
+Hãy thận trọng khi sử dụng mã.
+
+> **Lưu ý:** Nếu endpoint `/minio/health/cluster` trả về mã `503 Service Unavailable`, nghĩa là cụm chưa đạt đủ số lượng ổ đĩa tối thiểu (quorum) hoặc tường lửa đang chặn giao tiếp giữa các node.
+
+* * * * *
+
+4\. Kiểm tra qua MinIO Client (`mc`) (Quan trọng nhất)
+
+Sử dụng công cụ `mc` (trên máy host hoặc cài sẵn trên node) để kiểm tra trạng thái chi tiết của toàn cụm và test ghi/xóa dữ liệu thực tế:
+
+bash
+
+```
+# 1. Khai báo alias kết nối tới cụm
+mc alias set myminio http://<IP_NODE_1>:9000 <MINIO_ROOT_USER> <MINIO_ROOT_PASSWORD>
+
+# 2. Kiểm tra tổng quan thông tin cụm, số node, số disk online/offline
+mc admin info myminio
+
+# 3. Tạo bucket thử nghiệm và upload file
+mc mb myminio/test-bucket
+echo "hello minio cluster" > /tmp/test.txt
+mc cp /tmp/test.txt myminio/test-bucket/
+
+# 4. Kiểm tra dữ liệu đã được phân tán (Erasure Coding) xuống đĩa vật lý trên CẢ 2 NODE
+# (Chạy trên từng node để xác nhận file part.1 xuất hiện ở cả 2 máy)
+ls -la /mnt/disk1/test-bucket/test.txt/ /mnt/disk2/test-bucket/test.txt/
+
+# 5. Dọn dẹp dữ liệu test
+mc rb --force myminio/test-bucket
+rm -f /tmp/test.txt
+
+```
+
+Hãy thận trọng khi sử dụng mã.
+
+* * * * *
+
+5\. Kiểm tra Web Console & Khả năng chịu lỗi (Failover)
+
+-   **Web Console:** Truy cập `http://<IP_NODE_1>:9001`, đăng nhập bằng tài khoản root và vào mục **Monitoring -> Metrics** hoặc **Buckets** để xác nhận giao diện hiển thị đủ các server và dung lượng tổng của cụm.
+-   **Test chịu lỗi (Tùy chọn):** Tắt thử dịch vụ trên 1 node (`sudo systemctl stop minio` trên `minio-02`), sau đó thử upload/download file trên `minio-01`. Nếu cụm vẫn đọc/ghi bình thường và tự đồng bộ lại (heal) sau khi bật lại `minio-02`, cụm của bạn đã hoạt động chuẩn xác.
