@@ -20,7 +20,7 @@
     - role: minio
 
 - name: Configure HAProxy load balancer for MinIO cluster
-  hosts: load_balancers
+  hosts: loadbalancers
   become: true
   gather_facts: true
 
