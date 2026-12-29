@@ -228,8 +228,6 @@ Hãy thận trọng khi sử dụng mã.
 
 Sử dụng công cụ `mc` (trên máy host hoặc cài sẵn trên node) để kiểm tra trạng thái chi tiết của toàn cụm và test ghi/xóa dữ liệu thực tế:
 
-bash
-
 ```
 # 1. Khai báo alias kết nối tới cụm
 mc alias set myminio http://<IP_NODE_1>:9000 <MINIO_ROOT_USER> <MINIO_ROOT_PASSWORD>
@@ -252,7 +250,20 @@ rm -f /tmp/test.txt
 
 ```
 
-Hãy thận trọng khi sử dụng mã.
+Using AWS CLI (aws s3)
+```
+# Export MinIO credentials
+export AWS_ACCESS_KEY_ID=<MINIO_ROOT_USER>
+export AWS_SECRET_ACCESS_KEY=<MINIO_ROOT_PASSWORD>
+
+# Create bucket
+aws --endpoint-url http://<LB_IP_OR_VIP>:9000 s3 mb s3://itlabvn-demo
+
+# Upload and list file
+echo "hello minio" > /tmp/test.txt
+aws --endpoint-url http://<LB_IP_OR_VIP>:9000 s3 cp /tmp/test.txt s3://itlabvn-demo/
+aws --endpoint-url http://<LB_IP_OR_VIP>:9000 s3 ls s3://itlabvn-demo/
+```
 
 * * * * *
 
