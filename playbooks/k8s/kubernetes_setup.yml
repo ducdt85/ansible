@@ -68,4 +68,4 @@
     k8s_metallb_ip_range: "192.168.1.240-192.168.1.250"
 
   roles:
-    - role: kubernetes
+    - role: k8s/kubernetes
