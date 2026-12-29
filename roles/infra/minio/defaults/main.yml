@@ -3,6 +3,7 @@
 minio_user: minio-user
 minio_group: minio-user
 
+minio_pkg_install_role: "base/pkg_install"
 minio_packages:  
   - xfsprogs
   - wget

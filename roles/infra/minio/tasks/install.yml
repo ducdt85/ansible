@@ -1,0 +1,6 @@
+---
+- name: Install minio packages via base pkg_install role
+  ansible.builtin.include_role:
+    name: "{{ minio_pkg_install_role }}"
+  vars:
+    pkg_install_list: "{{ minio_packages }}"

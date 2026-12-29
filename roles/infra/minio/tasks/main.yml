@@ -2,15 +2,6 @@
 # roles/minio/tasks/main.yml — main task orchestration
 # ============================================================
 ---
-# Delegate OS package installation to the reusable pkg_install role
-- name: Install OS dependencies via pkg_install role
-  ansible.builtin.include_role:
-    name: base/pkg_install
-  vars:
-    pkg_install_list: "{{ minio_packages }}"
-  tags:
-    - minio
-    - packages
 
 # Ensure all cluster nodes resolve each other via /etc/hosts
 - name: Configure /etc/hosts for cluster hostname resolution
