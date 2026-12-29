@@ -3,7 +3,7 @@
 #   Config only : ansible-playbook -i inventories/staging/hosts playbooks/infra/minio.yml --vault-password-file .vault_pass -t config
 ---
 - name: Provision and configure MinIO distributed cluster
-  hosts: minio_cluster
+  hosts: "{{ target_minio_group | default('minio_cluster') }}"
   become: true
   gather_facts: true
 
@@ -23,7 +23,7 @@
         - minio
 
 - name: Configure HAProxy and Keepalived for MinIO high availability
-  hosts: loadbalancers
+  hosts: "{{ target_lb_group | default('loadbalancers') }}"
   become: true
   gather_facts: true
 
