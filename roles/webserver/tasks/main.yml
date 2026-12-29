@@ -1,48 +1,21 @@
-# ============================================================
-# roles/webserver/tasks/main.yml — Nginx + PHP-FPM
-# Cross-platform compatible (Debian, RedHat, SUSE, Arch)
-# ============================================================
-
 ---
-- name: "Webserver | Include OS-specific package tasks"
-  ansible.builtin.include_tasks: "{{ distribution_family }}.yml"
+- name: Install Nginx and open backend firewall port
+  ansible.builtin.include_tasks:
+    file: install.yml
   tags:
-    - webserver
-    - packages
-
-- name: "Webserver | Configure Nginx"
-  ansible.builtin.include_tasks: nginx.yml
-  tags:
-    - webserver
-    - nginx
-
-- name: "Webserver | Configure PHP-FPM"
-  ansible.builtin.include_tasks: php-fpm.yml
-  tags:
-    - webserver
-    - php
-
-- name: "Webserver | Deploy application"
-  ansible.builtin.include_tasks: app.yml
-  tags:
-    - webserver
     - deploy
+    - webserver_install
 
-- name: "Webserver | Configure SSL certificates"
-  ansible.builtin.include_tasks: ssl.yml
-  when: ssl_enabled | default(true) and ssl_provider != "none"
+- name: Configure Nginx virtual host and static HTML page
+  ansible.builtin.include_tasks:
+    file: configure.yml
   tags:
-    - webserver
-    - ssl
+    - deploy
+    - webserver_config
 
-- name: "Webserver | Configure log rotation"
-  ansible.builtin.include_tasks: logrotate.yml
+- name: Register web backend in HAProxy load balancer
+  ansible.builtin.include_tasks:
+    file: loadbalancer.yml
   tags:
-    - webserver
-    - logging
-
-- name: "Webserver | Verify services"
-  ansible.builtin.include_tasks: verify.yml
-  tags:
-    - webserver
-    - verify
+    - deploy
+    - lb

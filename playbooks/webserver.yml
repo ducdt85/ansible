@@ -1,0 +1,44 @@
+# ============================================================
+# playbooks/deploy-web.yml — Application & Load Balancer deployment
+# Usage: ansible-playbook -i inventories/production/hosts playbooks/deploy-web.yml --tags deploy
+# ============================================================
+---
+- name: "Deploy | Web application deployment"
+  hosts: webservers
+  become: true
+  roles:
+    - role: apps/webserver
+      tags:
+        - deploy
+  tags:
+    - deploy
+
+- name: "Deploy | Configure HAProxy load balancer for web applications"
+  hosts: load_balancers
+  become: true
+  vars:
+    web_backend_port: 8080
+
+  tasks:
+    - name: Deploy web frontend/backend rules and open firewall via infra/haproxy
+      ansible.builtin.include_role:
+        name: infra/haproxy
+        apply:
+          tags:
+            - deploy
+            - lb
+      vars:
+        haproxy_config_mode: "combine"
+        haproxy_combine_configs:
+          - src: "{{ playbook_dir }}/templates/haproxy_web.cfg.j2"
+            dest_name: "10-web-app.cfg"
+        haproxy_firewall_ports:
+          - port: 80
+            proto: tcp
+            state: enabled
+          - port: 443
+            proto: tcp
+            state: enabled
+      tags:
+        - deploy
+        - lb

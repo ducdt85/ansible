@@ -1,29 +1,5 @@
-# ============================================================
-# roles/webserver/handlers/main.yml — triggered by notify:
-# Cross-platform service management
-# ============================================================
-
 ---
 - name: Reload nginx
-  ansible.builtin.systemd:
-    name: "{{ nginx_service }}"
+  ansible.builtin.service:
+    name: "{{ webserver_service_name }}"
     state: reloaded
-    enabled: true
-
-- name: Restart nginx
-  ansible.builtin.systemd:
-    name: "{{ nginx_service }}"
-    state: restarted
-    enabled: true
-
-- name: Restart php-fpm
-  ansible.builtin.systemd:
-    name: "{{ php_fpm_service }}"
-    state: restarted
-    enabled: true
-
-- name: Reload php-fpm
-  ansible.builtin.systemd:
-    name: "{{ php_fpm_service }}"
-    state: reloaded
-    enabled: true

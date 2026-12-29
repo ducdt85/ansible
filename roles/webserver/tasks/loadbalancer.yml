@@ -1,0 +1,20 @@
+---
+- name: Configure HAProxy load balancer for webserver
+  ansible.builtin.include_role:
+    name: "{{ webserver_haproxy_role }}"
+    apply:
+      delegate_to: "{{ lb_host }}"
+      delegate_facts: true
+  vars:
+    haproxy_config_mode: "combine"
+    haproxy_combine_configs:
+      - src: "{{ role_path }}/templates/10-web-app.cfg.j2"
+        dest_name: "10-web-app.cfg"
+    haproxy_firewall_ports: "{{ webserver_lb_frontend_ports }}"
+  loop: "{{ groups[webserver_lb_group] | default([]) }}"
+  loop_control:
+    loop_var: lb_host
+  run_once: true
+  when:
+    - webserver_lb_enable | bool
+    - (groups[webserver_lb_group] | default([])) | length > 0

@@ -1,0 +1,15 @@
+---
+- name: Install Nginx package via base pkg_install role
+  ansible.builtin.include_role:
+    name: "{{ webserver_pkg_install_role }}"
+  vars:
+    pkg_install_list: "{{ webserver_packages }}"
+
+- name: Open backend port on webservers via base firewall role
+  ansible.builtin.include_role:
+    name: "{{ webserver_firewall_role }}"
+  vars:
+    firewall_base_ports:
+      - port: "{{ webserver_backend_port }}"
+        proto: tcp
+        state: enabled
