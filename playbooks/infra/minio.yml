@@ -1,0 +1,59 @@
+# ansible-playbook -i inventories/staging/hosts playbooks/infra/minio.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass 2>&1
+# ansible-playbook -i inventories/staging/hosts playbooks/infra/minio.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass 2>&1 -t "config"
+---
+- name: Provision and configure MinIO distributed cluster
+  hosts: minio_cluster
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify target hosts belong to a supported OS family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat', 'Suse']
+        fail_msg: "Unsupported OS family: {{ ansible_facts['os_family'] }}"
+        quiet: true
+      tags:
+        - always
+
+  roles:
+    - role: minio
+
+- name: Configure HAProxy load balancer for MinIO cluster
+  hosts: load_balancers
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Verify load balancer hosts belong to a supported OS family
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] in ['Debian', 'RedHat']
+        fail_msg: "Unsupported OS family for HAProxy: {{ ansible_facts['os_family'] }}"
+        quiet: true
+      tags:
+        - always
+
+  tasks:
+    - name: Install and configure HAProxy for MinIO API and Console
+      ansible.builtin.include_role:
+        name: infra/haproxy
+        apply:
+          tags:
+            - haproxy
+            - config
+      vars:
+        haproxy_config_mode: "combine"
+        haproxy_combine_configs:
+          - src: "{{ playbook_dir }}/../roles/infra/minio/templates/haproxy_minio.cfg.j2"
+            dest_name: "20_minio.cfg"
+        haproxy_firewall_ports:
+          - port: 9000
+            proto: tcp
+            state: enabled
+          - port: 9001
+            proto: tcp
+            state: enabled
+      tags:
+        - haproxy
+        - config

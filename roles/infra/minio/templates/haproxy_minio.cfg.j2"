@@ -1,0 +1,28 @@
+# {{ ansible_managed }}
+frontend minio_api_front
+    bind *:9000
+    mode tcp
+    option tcplog
+    default_backend minio_api_back
+
+backend minio_api_back
+    mode tcp
+    balance roundrobin
+    option tcp-check
+{% for host in groups['minio_cluster'] %}
+    server {{ host }} {{ hostvars[host]['ansible_default_ipv4']['address'] | default(hostvars[host]['ansible_host']) }}:9000 check inter 5s fall 3 rise 2
+{% endfor %}
+
+frontend minio_console_front
+    bind *:9001
+    mode tcp
+    option tcplog
+    default_backend minio_console_back
+
+backend minio_console_back
+    mode tcp
+    balance source
+    option tcp-check
+{% for host in groups['minio_cluster'] %}
+    server {{ host }} {{ hostvars[host]['ansible_default_ipv4']['address'] | default(hostvars[host]['ansible_host']) }}:9001 check inter 5s fall 3 rise 2
+{% endfor %}
