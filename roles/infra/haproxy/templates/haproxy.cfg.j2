@@ -18,3 +18,21 @@ defaults
     timeout connect {{ haproxy_defaults_timeout_connect }}
     timeout client  {{ haproxy_defaults_timeout_client }}
     timeout server  {{ haproxy_defaults_timeout_server }}
+
+{% if haproxy_stats_enabled | bool %}
+listen stats
+    bind {{ haproxy_stats_bind_address }}:{{ haproxy_stats_port }}
+    mode http
+    option httplog
+    stats enable
+    stats uri {{ haproxy_stats_uri }}
+    stats refresh {{ haproxy_stats_refresh }}
+    stats realm {{ haproxy_stats_realm }}
+    stats auth {{ haproxy_stats_username }}:{{ haproxy_stats_password }}
+{% if haproxy_stats_hide_version | bool %}
+    stats hide-version
+{% endif %}
+{% if haproxy_stats_admin | bool %}
+    stats admin if TRUE
+{% endif %}
+{% endif %}
