@@ -15,6 +15,10 @@ longhorn_state: "present"
 longhorn_uninstall_delete_crds: true
 # Deleting the namespace removes any resources left behind by the chart
 longhorn_uninstall_delete_namespace: true
+# Skip the chart's pre-delete hook Job (longhorn-uninstall), which can fail
+# with BackoffLimitExceeded on unhealthy clusters; the role removes CRDs and
+# the namespace itself right after Helm uninstall
+longhorn_uninstall_disable_hook: true
 
 # --- Release identity ----------------------------------------
 # Helm release name and target namespace for Longhorn components

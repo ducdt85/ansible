@@ -29,13 +29,18 @@
       - item.name is defined
       - item.name | length > 0
       - item.cron is defined
+      - item.cron is string
       - item.cron | length > 0
+      - >-
+        (item.cron.split() | length == 5) or
+        (item.cron in ['@yearly', '@annually', '@monthly', '@weekly', '@daily', '@midnight', '@hourly'])
       - item.task is defined
       - item.task in ['backup', 'snapshot', 'snapshot-force', 'backup-force']
     fail_msg: >
       Each entry in 'longhorn_recurring_jobs' must be a mapping with a
-      non-empty 'name', a non-empty 'cron' expression and a 'task' set to
-      one of: backup, snapshot, snapshot-force, backup-force.
+      non-empty 'name', a 'cron' expression (5-field format or a supported
+      @descriptor such as @daily) and a 'task' set to one of:
+      backup, snapshot, snapshot-force, backup-force.
     quiet: true
   loop: "{{ longhorn_recurring_jobs }}"
   loop_control:

@@ -4,6 +4,47 @@
 # Delegate Helm repository + chart installation to helm_base
 # ============================================================
 
+# Detect releases left in a stale state (e.g. a previously failed uninstall)
+# so we can fail with an actionable message instead of Helm's cryptic
+# "has no deployed releases" error
+- name: Read existing Longhorn Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ longhorn_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ longhorn_release_name }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Determine current Longhorn Helm release status
+  ansible.builtin.set_fact:
+    longhorn_release_status: >-
+      {%- set secrets = longhorn_release_secrets.resources | default([]) -%}
+      {%- if secrets | length == 0 -%}
+      absent
+      {%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max -%}
+      {{ secrets | selectattr('metadata.labels.version', 'equalto', latest | string)
+         | map(attribute='metadata.labels.status') | list | first }}
+      {%- endif -%}
+  tags: [install]
+
+- name: Assert Longhorn Helm release is not stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - longhorn_release_status not in ['failed', 'uninstalling']
+    fail_msg: >-
+      Helm release '{{ longhorn_release_name }}' is stuck in stale state
+      '{{ longhorn_release_status }}'. Run the role with '--tags uninstall'
+      (e.g. -t uninstall) to clean it up, then run the playbook again.
+    quiet: true
+  tags: [install]
+
 - name: Deploy Longhorn Helm chart via helm_base
   ansible.builtin.include_role:
     name: "base/helm"  # noqa: role-name[path]

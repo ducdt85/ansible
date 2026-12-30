@@ -17,6 +17,38 @@
     helm_base_context: "{{ longhorn_kube_context }}"
     helm_base_wait: "{{ longhorn_wait }}"
     helm_base_wait_timeout: "{{ longhorn_wait_timeout }}"
+    helm_base_disable_hook: "{{ longhorn_uninstall_disable_hook }}"
+  tags: [uninstall]
+
+# kubernetes.core.helm skips releases stuck in 'uninstalling' status, so
+# purge leftover release secrets explicitly to keep future installs clean
+- name: Read leftover Longhorn Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ longhorn_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ longhorn_release_name }}"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_helm_secrets
+  failed_when: false
+  tags: [uninstall]
+
+- name: Delete leftover Longhorn Helm release secrets
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ longhorn_namespace }}"
+    name: "{{ item.metadata.name }}"
+    state: absent
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  loop: "{{ longhorn_helm_secrets.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when: longhorn_helm_secrets.resources | default([]) | length > 0
   tags: [uninstall]
 
 # Helm does not delete CRDs on uninstall; deleting them also clears any

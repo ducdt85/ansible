@@ -37,7 +37,11 @@ All variables are prefixed with `longhorn_` and defined in `defaults/main.yml`.
 
 | Variable | Default | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `longhorn_enabled` | `true` | No | Master switch to run install/configure/verify tasks. |
+| `longhorn_enabled` | `true` | No | Master switch to run install/configure/verify/uninstall tasks. |
+| `longhorn_state` | `"present"` | No | Desired state: `present` (install/configure/verify) or `absent` (uninstall). |
+| `longhorn_uninstall_delete_crds` | `true` | No | On uninstall, delete Longhorn CRDs (also clears CRs stuck with finalizers). |
+| `longhorn_uninstall_delete_namespace` | `true` | No | On uninstall, delete the Longhorn namespace. |
+| `longhorn_uninstall_disable_hook` | `true` | No | Skip the chart's pre-delete hook Job during Helm uninstall. |
 | `longhorn_release_name` | `"longhorn"` | No | Helm release name. |
 | `longhorn_namespace` | `"longhorn-system"` | No | Namespace for Longhorn components and CRs. |
 | `longhorn_chart_repo_name` | `"longhorn"` | No | Helm repository alias. |
@@ -67,7 +71,17 @@ longhorn_recurring_jobs:
     retain: 3                  # Optional, default 1
     labels: {}                 # Optional labels attached to created snapshots/backups
     groups: []                 # Optional RecurringJob groups
+    parameters: {}             # Optional task parameters (e.g. full-backup-interval)
 ```
+
+### Tags
+
+- `longhorn` – all role tasks
+- `preflight` – input validation (also runs with `always`)
+- `install` – Helm chart install/upgrade
+- `configure` – readiness waits and `RecurringJob` management (`recurring_jobs` for jobs only)
+- `verify` – post-install assertions
+- `uninstall` – remove Helm release, CRDs and namespace
 
 ---
 
@@ -107,7 +121,15 @@ longhorn_recurring_jobs:
 ```
 
 ```bash
-ansible-playbook -i inventories/staging/hosts playbooks/longhorn.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass
+ansible-playbook -i inventories/staging/hosts playbooks/k8s/longhorn.yml -Dv -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" --vault-password-file .vault_pass
+```
+
+Uninstall (either form):
+
+```bash
+ansible-playbook -i inventories/staging/hosts playbooks/k8s/longhorn.yml --tags uninstall
+# or
+ansible-playbook -i inventories/staging/hosts playbooks/k8s/longhorn.yml -e "longhorn_state=absent"
 ```
 
 ---
@@ -116,8 +138,9 @@ ansible-playbook -i inventories/staging/hosts playbooks/longhorn.yml -Dv -e "ans
 
 1. **Preflight** – validates chart version, namespace, release name, StorageClass name and `longhorn_recurring_jobs` entries.
 2. **Install** – calls `helm_base` to add the Longhorn repository and install/upgrade the pinned chart.
-3. **Configure** – waits for the `longhorn-manager` DaemonSet, `longhorn-driver-deployer` Deployment and admission webhook endpoints, then applies one `RecurringJob` per configured item.
+3. **Configure** – waits for the `longhorn-manager` DaemonSet, `longhorn-driver-deployer` Deployment and admission webhook endpoints, then applies one `RecurringJob` per configured item and removes obsolete Ansible-managed jobs.
 4. **Verify** – asserts configured `RecurringJob` resources exist, the Longhorn StorageClass exists and its default-class annotation matches `longhorn_default_class`.
+5. **Uninstall** (`longhorn_state=absent` or `--tags uninstall`) – uninstalls the Helm release via `helm_base`, deletes Longhorn CRDs and the namespace. Persistent volumes and node data under `/var/lib/longhorn` are intentionally left untouched.
 
 ---
 

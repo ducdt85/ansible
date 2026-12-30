@@ -19,7 +19,8 @@
 - name: Collect existing Longhorn RecurringJob names
   ansible.builtin.set_fact:
     longhorn_existing_job_names: >-
-      {{ longhorn_jobs_result.resources | map(attribute='metadata.name') | list }}
+      {{ longhorn_jobs_result.resources | default([])
+         | map(attribute='metadata.name') | list }}
   when: longhorn_recurring_jobs | length > 0
   tags: [verify]
 

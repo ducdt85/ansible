@@ -34,6 +34,8 @@ helm_base_wait_timeout: "10m0s"
 helm_base_force: false
 helm_base_cleanup_on_fail: true
 helm_base_skip_crds: false
+# Skip chart hooks (e.g. pre-delete Jobs) when uninstalling a release
+helm_base_disable_hook: false
 
 # Post-deploy verification
 helm_base_verify_pods: true

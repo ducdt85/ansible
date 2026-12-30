@@ -29,9 +29,11 @@
     - longhorn_state == 'present'
   tags: [longhorn, verify]
 
+# Uninstall runs when state is 'absent' or when explicitly requested
+# with `--tags uninstall`, so `-t uninstall` works without extra vars
 - name: Uninstall Longhorn
   ansible.builtin.import_tasks: uninstall.yml
   when:
     - longhorn_enabled | bool
-    - longhorn_state == 'absent'
+    - longhorn_state == 'absent' or 'uninstall' in ansible_run_tags
   tags: [longhorn, uninstall]
