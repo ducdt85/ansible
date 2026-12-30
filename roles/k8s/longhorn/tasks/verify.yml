@@ -13,7 +13,7 @@
     context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
   register: longhorn_jobs_result
   when: longhorn_recurring_jobs | length > 0
-  tags: [longhorn_verify]
+  tags: [verify]
 
 # Collect names first to avoid YAML/Jinja precedence issues in assert expressions
 - name: Collect existing Longhorn RecurringJob names
@@ -21,7 +21,7 @@
     longhorn_existing_job_names: >-
       {{ longhorn_jobs_result.resources | map(attribute='metadata.name') | list }}
   when: longhorn_recurring_jobs | length > 0
-  tags: [longhorn_verify]
+  tags: [verify]
 
 - name: Assert all configured Longhorn RecurringJobs exist
   ansible.builtin.assert:
@@ -32,7 +32,7 @@
       '{{ longhorn_namespace }}'.
     quiet: true
   when: longhorn_recurring_jobs | length > 0
-  tags: [longhorn_verify]
+  tags: [verify]
 
 # The chart creates the StorageClass used by Longhorn persistent volumes
 - name: Read Longhorn StorageClass
@@ -43,7 +43,7 @@
     kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
     context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
   register: longhorn_storage_class_result
-  tags: [longhorn_verify]
+  tags: [verify]
 
 - name: Assert Longhorn StorageClass exists
   ansible.builtin.assert:
@@ -53,7 +53,7 @@
       StorageClass '{{ longhorn_storage_class_name }}' was not found in the
       cluster. Ensure the Longhorn chart installed correctly.
     quiet: true
-  tags: [longhorn_verify]
+  tags: [verify]
 
 # Verify the StorageClass default annotation matches the requested setting
 - name: Assert Longhorn StorageClass default annotation is correct
@@ -68,4 +68,4 @@
       does not match 'longhorn_default_class' ({{ longhorn_default_class }}).
       Adjust the chart values so the StorageClass default state matches.
     quiet: true
-  tags: [longhorn_verify]
+  tags: [verify]

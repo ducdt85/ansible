@@ -22,4 +22,4 @@
     helm_base_atomic: "{{ longhorn_atomic }}"
     helm_base_wait: "{{ longhorn_wait }}"
     helm_base_wait_timeout: "{{ longhorn_wait_timeout }}"
-  tags: [longhorn_install]
+  tags: [install]

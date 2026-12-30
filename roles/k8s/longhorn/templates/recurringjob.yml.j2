@@ -12,6 +12,8 @@ metadata:
     app.kubernetes.io/name: longhorn
     app.kubernetes.io/managed-by: ansible
 spec:
+  # Longhorn admission webhook requires spec.name to match metadata.name
+  name: "{{ longhorn_recurring_job.name }}"
   # Cron schedule in standard 5-field format (e.g. "0 0 * * *")
   cron: "{{ longhorn_recurring_job.cron }}"
   # Job task: backup, snapshot, snapshot-force or backup-force
@@ -35,4 +37,15 @@ spec:
 {% for key, value in longhorn_recurring_job.labels.items() %}
     {{ key }}: "{{ value }}"
 {% endfor %}
+{% else %}
+  labels: {}
+{% endif %}
+{% if longhorn_recurring_job.parameters is defined and longhorn_recurring_job.parameters | length > 0 %}
+  # Extra task parameters (e.g. full-backup-interval)
+  parameters:
+{% for key, value in longhorn_recurring_job.parameters.items() %}
+    {{ key }}: "{{ value }}"
+{% endfor %}
+{% else %}
+  parameters: {}
 {% endif %}

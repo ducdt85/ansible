@@ -21,7 +21,7 @@
       == (longhorn_manager_status.resources[0].status.desiredNumberScheduled | default(0))
   retries: "{{ longhorn_controller_wait_retries }}"
   delay: "{{ longhorn_controller_wait_delay }}"
-  tags: [longhorn_configure]
+  tags: [configure]
 
 # The driver deployer creates the CSI DaemonSet and provisioner components;
 # wait until it has at least one available replica.
@@ -40,7 +40,7 @@
       == (longhorn_driver_status.resources[0].status.replicas | default(0))
   retries: "{{ longhorn_controller_wait_retries }}"
   delay: "{{ longhorn_controller_wait_delay }}"
-  tags: [longhorn_configure]
+  tags: [configure]
 
 # The admission webhook must be serving before CRs are applied, otherwise
 # RecurringJob creation can fail with a webhook timeout.
@@ -57,7 +57,7 @@
     (longhorn_webhook_endpoints.resources[0].subsets | default([])) | length > 0
   retries: "{{ longhorn_controller_wait_retries }}"
   delay: "{{ longhorn_controller_wait_delay }}"
-  tags: [longhorn_configure]
+  tags: [configure]
 
 # Render and apply one RecurringJob per configured item (idempotent)
 - name: Apply Longhorn RecurringJob resources
@@ -72,4 +72,4 @@
   loop_control:
     label: "{{ item.name }}"
   when: longhorn_recurring_jobs | length > 0
-  tags: [longhorn_configure, longhorn_recurring_jobs]
+  tags: [configure, recurring_jobs]

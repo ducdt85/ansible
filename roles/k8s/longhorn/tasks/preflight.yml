@@ -7,6 +7,7 @@
 - name: Assert Longhorn configuration is valid
   ansible.builtin.assert:
     that:
+      - longhorn_state in ['present', 'absent']
       - longhorn_chart_version | length > 0
       - longhorn_namespace | length > 0
       - longhorn_release_name | length > 0
@@ -18,7 +19,7 @@
       'longhorn_storage_class_name' are set, and 'longhorn_recurring_jobs'
       is a list.
     quiet: true
-  tags: [longhorn_preflight]
+  tags: [preflight]
 
 # Every recurring job must expose a name, a schedule and a valid task type
 - name: Assert every Longhorn recurring job definition is well-formed
@@ -39,7 +40,7 @@
   loop: "{{ longhorn_recurring_jobs }}"
   loop_control:
     label: "{{ item.name | default('unnamed') }}"
-  tags: [longhorn_preflight]
+  tags: [preflight]
 
 # Job names become Kubernetes resource names, so duplicates are rejected early
 - name: Assert Longhorn recurring job names are unique
@@ -49,4 +50,4 @@
         longhorn_recurring_jobs | map(attribute='name') | unique | list | length
     fail_msg: "Duplicate job names detected in 'longhorn_recurring_jobs'."
     quiet: true
-  tags: [longhorn_preflight]
+  tags: [preflight]

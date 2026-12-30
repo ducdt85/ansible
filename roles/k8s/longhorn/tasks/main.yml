@@ -6,19 +6,32 @@
 
 - name: Run preflight validation for Longhorn
   ansible.builtin.import_tasks: preflight.yml
-  tags: [longhorn, longhorn_preflight, always]
+  tags: [longhorn, preflight, always]
 
 - name: Install Longhorn Helm chart
   ansible.builtin.import_tasks: install.yml
-  when: longhorn_enabled | bool
-  tags: [longhorn, longhorn_install]
+  when:
+    - longhorn_enabled | bool
+    - longhorn_state == 'present'
+  tags: [longhorn, install]
 
 - name: Configure Longhorn recurring jobs
   ansible.builtin.import_tasks: configure.yml
-  when: longhorn_enabled | bool
-  tags: [longhorn, longhorn_configure]
+  when:
+    - longhorn_enabled | bool
+    - longhorn_state == 'present'
+  tags: [longhorn, configure]
 
 - name: Verify Longhorn resources
   ansible.builtin.import_tasks: verify.yml
-  when: longhorn_enabled | bool
-  tags: [longhorn, longhorn_verify]
+  when:
+    - longhorn_enabled | bool
+    - longhorn_state == 'present'
+  tags: [longhorn, verify]
+
+- name: Uninstall Longhorn
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - longhorn_enabled | bool
+    - longhorn_state == 'absent'
+  tags: [longhorn, uninstall]

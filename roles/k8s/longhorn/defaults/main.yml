@@ -7,6 +7,15 @@
 # Master switch to enable/disable the role (useful for inventory toggles)
 longhorn_enabled: true
 
+# Desired state: 'present' (install/configure) or 'absent' (uninstall)
+longhorn_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Deleting the CRDs removes every Longhorn custom resource in the cluster
+longhorn_uninstall_delete_crds: true
+# Deleting the namespace removes any resources left behind by the chart
+longhorn_uninstall_delete_namespace: true
+
 # --- Release identity ----------------------------------------
 # Helm release name and target namespace for Longhorn components
 longhorn_release_name: "longhorn"
@@ -52,4 +61,5 @@ longhorn_default_class: true
 #   retain      (optional, default 1)
 #   labels      (optional dict)
 #   groups      (optional list)
+#   parameters  (optional dict)
 longhorn_recurring_jobs: []

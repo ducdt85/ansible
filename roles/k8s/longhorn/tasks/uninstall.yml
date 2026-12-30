@@ -1,0 +1,63 @@
+---
+# ============================================================
+# roles/k8s/longhorn/tasks/uninstall.yml
+# Remove Longhorn Helm release, CRDs and namespace (idempotent)
+# ============================================================
+
+# Delegate Helm release removal to helm_base so repo/namespace handling
+# stays consistent with the install path
+- name: Uninstall Longhorn Helm release via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ longhorn_release_name }}"
+    helm_base_namespace: "{{ longhorn_namespace }}"
+    helm_base_state: "absent"
+    helm_base_kubeconfig: "{{ longhorn_kubeconfig }}"
+    helm_base_context: "{{ longhorn_kube_context }}"
+    helm_base_wait: "{{ longhorn_wait }}"
+    helm_base_wait_timeout: "{{ longhorn_wait_timeout }}"
+  tags: [uninstall]
+
+# Helm does not delete CRDs on uninstall; deleting them also clears any
+# Longhorn custom resources stuck with finalizers so the namespace can go
+- name: Read Longhorn CRDs
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    label_selectors:
+      - "app=cattle.longhorn.io"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_crds_result
+  when: longhorn_uninstall_delete_crds | bool
+  tags: [uninstall]
+
+- name: Delete Longhorn CRDs
+  kubernetes.core.k8s:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: "{{ item.metadata.name }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  loop: "{{ longhorn_crds_result.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - longhorn_uninstall_delete_crds | bool
+    - longhorn_crds_result.resources | default([]) | length > 0
+  tags: [uninstall]
+
+- name: Delete Longhorn namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ longhorn_namespace }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  when: longhorn_uninstall_delete_namespace | bool
+  tags: [uninstall]
