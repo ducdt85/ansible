@@ -1,0 +1,39 @@
+---
+# ============================================================
+# roles/k8s/loki/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert Loki configuration is valid
+  ansible.builtin.assert:
+    that:
+      - loki_state in ['present', 'absent']
+      - loki_release_name | length > 0
+      - loki_namespace | length > 0
+      - loki_chart_version | length > 0
+      - loki_minio_endpoint | length > 0
+      - loki_minio_endpoint is match('^https?://')
+      - loki_minio_secret_name | length > 0
+      - loki_chunks_bucket | length > 0
+      - loki_ruler_bucket | length > 0
+      - loki_admin_bucket | length > 0
+      - (loki_write_replicas | int) >= 1
+      - (loki_read_replicas | int) >= 1
+      - (loki_backend_replicas | int) >= 1
+      - (loki_gateway_replicas | int) >= 1
+      - (loki_replication_factor | int) >= 1
+      - (loki_replication_factor | int) <= (loki_write_replicas | int)
+      - loki_retention_period | length > 0
+      - (loki_ingestion_rate_mb | int) > 0
+      - (loki_ingestion_burst_size_mb | int) > 0
+      - (loki_chunks_cache_memory | int) > 0
+      - (loki_results_cache_memory | int) > 0
+      - loki_write_wal_size | length > 0
+      - loki_backend_size | length > 0
+      - loki_values is mapping
+    fail_msg: >-
+      Invalid Loki configuration. Ensure chart version is pinned, the external
+      MinIO endpoint/buckets/secret are set, replicas are positive and the WAL
+      replication factor does not exceed the write replica count.
+    quiet: true
+  tags: [preflight]

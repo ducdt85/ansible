@@ -1,0 +1,23 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/tasks/configure.yml
+# Wait for every Grafana Alloy DaemonSet pod to become ready
+# ============================================================
+
+- name: Wait for Grafana Alloy DaemonSet to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: DaemonSet
+    name: "{{ grafana_alloy_release_name }}"
+    namespace: "{{ grafana_alloy_namespace }}"
+    kubeconfig: "{{ grafana_alloy_kubeconfig if grafana_alloy_kubeconfig | length > 0 else omit }}"
+    context: "{{ grafana_alloy_kube_context if grafana_alloy_kube_context | length > 0 else omit }}"
+  register: grafana_alloy_daemonset_status
+  until: >
+    grafana_alloy_daemonset_status.resources | length > 0 and
+    (grafana_alloy_daemonset_status.resources[0].status.desiredNumberScheduled | default(0)) > 0 and
+    (grafana_alloy_daemonset_status.resources[0].status.numberReady | default(0))
+      == (grafana_alloy_daemonset_status.resources[0].status.desiredNumberScheduled | default(0))
+  retries: "{{ grafana_alloy_wait_retries }}"
+  delay: "{{ grafana_alloy_wait_delay }}"
+  tags: [configure]

@@ -1,0 +1,64 @@
+---
+# ============================================================
+# roles/k8s/tempo/tasks/uninstall.yml
+# Remove the Helm release and leftover release secrets (idempotent)
+# ============================================================
+
+- name: Uninstall Tempo Helm release via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ tempo_release_name }}"
+    helm_base_namespace: "{{ tempo_namespace }}"
+    helm_base_state: "absent"
+    helm_base_kubeconfig: "{{ tempo_kubeconfig }}"
+    helm_base_context: "{{ tempo_kube_context }}"
+    helm_base_wait: "{{ tempo_wait }}"
+    helm_base_wait_timeout: "{{ tempo_wait_timeout }}"
+    helm_base_disable_hook: "{{ tempo_uninstall_disable_hook }}"
+  tags: [uninstall]
+
+# kubernetes.core.helm skips releases stuck in 'uninstalling'; purge leftover
+# release secrets so the next install starts clean
+- name: Read leftover Tempo Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ tempo_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ tempo_release_name }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_helm_secrets
+  failed_when: false
+  tags: [uninstall]
+
+- name: Delete leftover Tempo Helm release secrets
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ tempo_namespace }}"
+    name: "{{ item.metadata.name }}"
+    state: absent
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  loop: "{{ tempo_helm_secrets.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when: tempo_helm_secrets.resources | default([]) | length > 0
+  tags: [uninstall]
+
+# The grafana/tempo-distributed chart does not install CRDs and the monitoring
+# namespace is shared with the rest of the observability stack (PVCs are kept)
+- name: Delete Tempo namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ tempo_namespace }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  when: tempo_uninstall_delete_namespace | bool
+  tags: [uninstall]

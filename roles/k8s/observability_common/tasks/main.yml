@@ -1,0 +1,32 @@
+---
+# ============================================================
+# roles/k8s/observability_common/tasks/main.yml
+# Orchestrates preflight, namespace/secret/ConfigMap creation,
+# verification and uninstall for the observability stack
+# ============================================================
+
+- name: Run preflight validation for observability prerequisites
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [observability_common, preflight, always]
+
+- name: Apply shared observability prerequisites
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - observability_common_enabled | bool
+    - observability_common_state == 'present'
+  tags: [observability_common, configure]
+
+- name: Verify shared observability prerequisites
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - observability_common_enabled | bool
+    - observability_common_state == 'present'
+  tags: [observability_common, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall shared observability prerequisites
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - observability_common_enabled | bool
+    - observability_common_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [observability_common, uninstall]

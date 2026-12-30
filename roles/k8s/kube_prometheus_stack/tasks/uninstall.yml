@@ -1,0 +1,91 @@
+---
+# ============================================================
+# roles/k8s/kube_prometheus_stack/tasks/uninstall.yml
+# Remove Helm release, release secrets, optional CRDs and namespace
+# ============================================================
+
+- name: Uninstall kube-prometheus-stack Helm release via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ kube_prometheus_stack_release_name }}"
+    helm_base_namespace: "{{ kube_prometheus_stack_namespace }}"
+    helm_base_state: "absent"
+    helm_base_kubeconfig: "{{ kube_prometheus_stack_kubeconfig }}"
+    helm_base_context: "{{ kube_prometheus_stack_kube_context }}"
+    helm_base_wait: "{{ kube_prometheus_stack_wait }}"
+    helm_base_wait_timeout: "{{ kube_prometheus_stack_wait_timeout }}"
+    helm_base_disable_hook: "{{ kube_prometheus_stack_uninstall_disable_hook }}"
+  tags: [uninstall]
+
+# kubernetes.core.helm skips releases stuck in 'uninstalling'; purge leftover
+# release secrets so the next install starts clean
+- name: Read leftover kube-prometheus-stack Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ kube_prometheus_stack_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ kube_prometheus_stack_release_name }}"
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  register: kube_prometheus_stack_helm_secrets
+  failed_when: false
+  tags: [uninstall]
+
+- name: Delete leftover kube-prometheus-stack Helm release secrets
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ kube_prometheus_stack_namespace }}"
+    name: "{{ item.metadata.name }}"
+    state: absent
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  loop: "{{ kube_prometheus_stack_helm_secrets.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when: kube_prometheus_stack_helm_secrets.resources | default([]) | length > 0
+  tags: [uninstall]
+
+# Helm does not delete CRDs; Prometheus Operator CRDs are shared cluster-wide,
+# so deletion is opt-in only
+- name: Read cluster CRDs
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  register: kube_prometheus_stack_crds_result
+  when: kube_prometheus_stack_uninstall_delete_crds | bool
+  tags: [uninstall]
+
+- name: Delete Prometheus Operator CRDs
+  kubernetes.core.k8s:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: "{{ item.metadata.name }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  loop: "{{ kube_prometheus_stack_crds_result.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - kube_prometheus_stack_uninstall_delete_crds | bool
+    - item.metadata.name is search('\.monitoring\.coreos\.com$')
+  tags: [uninstall]
+
+- name: Delete kube-prometheus-stack namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ kube_prometheus_stack_namespace }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  when: kube_prometheus_stack_uninstall_delete_namespace | bool
+  tags: [uninstall]

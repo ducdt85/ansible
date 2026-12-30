@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/tempo/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for Tempo
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [tempo, preflight, always]
+
+- name: Install Tempo Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - tempo_enabled | bool
+    - tempo_state == 'present'
+  tags: [tempo, install]
+
+- name: Wait for Tempo distributed workloads
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - tempo_enabled | bool
+    - tempo_state == 'present'
+  tags: [tempo, configure]
+
+- name: Verify Tempo resources
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - tempo_enabled | bool
+    - tempo_state == 'present'
+  tags: [tempo, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall Tempo
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - tempo_enabled | bool
+    - tempo_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [tempo, uninstall]

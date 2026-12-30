@@ -1,0 +1,29 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert Grafana Alloy configuration is valid
+  ansible.builtin.assert:
+    that:
+      - grafana_alloy_state in ['present', 'absent']
+      - grafana_alloy_release_name | length > 0
+      - grafana_alloy_namespace | length > 0
+      - grafana_alloy_chart_version | length > 0
+      - grafana_alloy_loki_push_url is match('^https?://')
+      - grafana_alloy_loki_push_url is search('/loki/api/v1/push$')
+      - grafana_alloy_tempo_otlp_endpoint | length > 0
+      - (grafana_alloy_otlp_grpc_port | int) > 0
+      - (grafana_alloy_otlp_http_port | int) > 0
+      - (grafana_alloy_trace_batch_size | int) > 0
+      - grafana_alloy_trace_batch_timeout | length > 0
+      - grafana_alloy_log_batch_size | length > 0
+      - grafana_alloy_log_batch_wait | length > 0
+      - grafana_alloy_values is mapping
+    fail_msg: >-
+      Invalid Grafana Alloy configuration. Ensure the chart version is pinned,
+      the Loki push URL and Tempo OTLP endpoint are set and batch/Otlp settings
+      are valid positive values.
+    quiet: true
+  tags: [preflight]

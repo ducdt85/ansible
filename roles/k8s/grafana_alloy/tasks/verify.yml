@@ -1,0 +1,41 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/tasks/verify.yml
+# Confirm that the Grafana Alloy DaemonSet exists and is ready
+# ============================================================
+
+- name: Read Grafana Alloy DaemonSet
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: DaemonSet
+    name: "{{ grafana_alloy_release_name }}"
+    namespace: "{{ grafana_alloy_namespace }}"
+    kubeconfig: "{{ grafana_alloy_kubeconfig if grafana_alloy_kubeconfig | length > 0 else omit }}"
+    context: "{{ grafana_alloy_kube_context if grafana_alloy_kube_context | length > 0 else omit }}"
+  register: grafana_alloy_verify_daemonset
+  tags: [verify]
+
+- name: Assert Grafana Alloy DaemonSet exists
+  ansible.builtin.assert:
+    that:
+      - grafana_alloy_verify_daemonset.resources | default([]) | length > 0
+      - (grafana_alloy_verify_daemonset.resources[0].status.desiredNumberScheduled | default(0)) > 0
+      - (grafana_alloy_verify_daemonset.resources[0].status.numberReady | default(0))
+        == (grafana_alloy_verify_daemonset.resources[0].status.desiredNumberScheduled | default(0))
+    fail_msg: >-
+      Grafana Alloy DaemonSet '{{ grafana_alloy_release_name }}' was not found or
+      not all pods are ready in namespace '{{ grafana_alloy_namespace }}'.
+    quiet: true
+  when: grafana_alloy_verify_daemonset.resources | default([]) | length > 0
+  tags: [verify]
+
+# Separate assertion keeps the failure message clear when the DaemonSet is absent
+- name: Assert Grafana Alloy DaemonSet was created
+  ansible.builtin.assert:
+    that:
+      - grafana_alloy_verify_daemonset.resources | default([]) | length > 0
+    fail_msg: >-
+      Grafana Alloy DaemonSet '{{ grafana_alloy_release_name }}' does not exist
+      in namespace '{{ grafana_alloy_namespace }}'.
+    quiet: true
+  tags: [verify]

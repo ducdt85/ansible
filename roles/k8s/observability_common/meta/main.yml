@@ -1,0 +1,29 @@
+---
+# ============================================================
+# roles/k8s/observability_common/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: observability_common
+  author: DevOps Platform Team
+  description: >-
+    Prepare shared Kubernetes prerequisites for the observability stack:
+    validate MinIO endpoint/credentials, create the monitoring namespace,
+    the observability MinIO credentials Secret and an optional internal
+    CA ConfigMap.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - observability
+    - loki
+    - tempo
+    - prometheus
+
+# This role only applies plain Kubernetes objects through kubernetes.core.k8s
+dependencies: []

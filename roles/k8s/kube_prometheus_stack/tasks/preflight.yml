@@ -1,0 +1,28 @@
+---
+# ============================================================
+# roles/k8s/kube_prometheus_stack/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert kube-prometheus-stack configuration is valid
+  ansible.builtin.assert:
+    that:
+      - kube_prometheus_stack_state in ['present', 'absent']
+      - kube_prometheus_stack_release_name | length > 0
+      - kube_prometheus_stack_namespace | length > 0
+      - kube_prometheus_stack_chart_version | length > 0
+      - kube_prometheus_stack_prometheus_retention | length > 0
+      - kube_prometheus_stack_prometheus_storage_size | length > 0
+      - kube_prometheus_stack_grafana_storage_size | length > 0
+      - kube_prometheus_stack_minio_metrics_path is match('^/')
+      - kube_prometheus_stack_minio_scrape_target | length > 0
+      - kube_prometheus_stack_minio_scrape_scheme in ['http', 'https']
+      - kube_prometheus_stack_loki_datasource_url is match('^https?://')
+      - kube_prometheus_stack_tempo_datasource_url is match('^https?://')
+      - kube_prometheus_stack_values is mapping
+    fail_msg: >-
+      Invalid kube-prometheus-stack configuration. Ensure the chart version is
+      pinned, storage/retention values are set, the external MinIO endpoint is
+      configured and the Loki/Tempo datasource URLs are valid HTTP(S) URLs.
+    quiet: true
+  tags: [preflight]

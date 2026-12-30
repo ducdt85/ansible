@@ -1,0 +1,31 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: grafana_alloy
+  author: DevOps Platform Team
+  description: >-
+    Deploy Grafana Alloy as a DaemonSet on Kubernetes to collect pod logs to
+    Loki and receive OTLP traces to Tempo, replacing Fluent Bit and Promtail
+    with a single collector.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - observability
+    - alloy
+    - logging
+    - tracing
+    - helm
+
+# helm_base handles Helm repository registration, version-pinned chart
+# install/upgrade and pod readiness; it is invoked via include_role in
+# tasks/install.yml so callers keep full control over variable scoping.
+dependencies: []

@@ -1,0 +1,95 @@
+# ============================================================
+# Helm values for grafana/tempo-distributed
+# Rendered by Ansible from roles/k8s/tempo/templates/values.yml.j2
+# ============================================================
+
+reportingEnabled: false
+
+# Inject MinIO credentials from the Secret created by observability_common;
+# -config.expand-env=true resolves ${MINIO_*} placeholders in tempo config
+global:
+  extraArgs:
+    - "-config.expand-env=true"
+  extraEnv:
+    - name: MINIO_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: {{ tempo_minio_secret_name | to_json }}
+          key: access_key_id
+    - name: MINIO_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: {{ tempo_minio_secret_name | to_json }}
+          key: secret_access_key
+
+# Enable OTLP receivers on the distributor for Grafana Alloy
+traces:
+  otlp:
+    grpc:
+      enabled: true
+    http:
+      enabled: true
+
+# Ingesters: 2 replicas, 15Gi persistent disk each
+ingester:
+  replicas: {{ tempo_ingester_replicas | int }}
+  persistence:
+    enabled: true
+    size: {{ tempo_ingester_size | to_json }}
+{% if tempo_storage_class | length > 0 %}
+    storageClass: {{ tempo_storage_class | to_json }}
+{% endif %}
+  config:
+    replication_factor: {{ tempo_replication_factor | int }}
+  resources: {{ tempo_ingester_resources | to_json }}
+
+distributor:
+  replicas: {{ tempo_distributor_replicas | int }}
+  resources: {{ tempo_distributor_resources | to_json }}
+
+querier:
+  replicas: {{ tempo_querier_replicas | int }}
+  resources: {{ tempo_querier_resources | to_json }}
+
+# Compactor enforces the 14-day retention window
+compactor:
+  replicas: {{ tempo_compactor_replicas | int }}
+  config:
+    compaction:
+      block_retention: {{ tempo_retention | to_json }}
+  resources: {{ tempo_compactor_resources | to_json }}
+
+gateway:
+  enabled: true
+  replicas: {{ tempo_gateway_replicas | int }}
+  resources: {{ tempo_gateway_resources | to_json }}
+
+# Metrics generator produces service-graph and span metrics for Prometheus
+metricsGenerator:
+  enabled: true
+  replicas: {{ tempo_metrics_generator_replicas | int }}
+  config:
+    storage:
+      remote_write:
+        - url: {{ tempo_metrics_generator_remote_write_url | to_json }}
+          send_exemplars: true
+  resources: {{ tempo_metrics_generator_resources | to_json }}
+
+# Store trace blocks in the external MinIO S3-compatible backend
+storage:
+  trace:
+    backend: s3
+    s3:
+      endpoint: {{ tempo_minio_endpoint | to_json }}
+      bucket: {{ tempo_traces_bucket | to_json }}
+      access_key: "${MINIO_ACCESS_KEY_ID}"
+      secret_key: "${MINIO_SECRET_ACCESS_KEY}"
+      region: {{ tempo_minio_region | to_json }}
+      insecure: {{ (tempo_minio_insecure | bool) | lower }}
+      forcepathstyle: true
+
+# Enable metrics-generator processors for every tenant
+overrides:
+  defaults:
+    metrics_generator:
+      processors: {{ tempo_metrics_generator_processors | to_json }}

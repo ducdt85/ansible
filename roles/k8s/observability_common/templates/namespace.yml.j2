@@ -1,0 +1,11 @@
+# ============================================================
+# Namespace manifest rendered by Ansible
+# Role: roles/k8s/observability_common
+# ============================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ observability_namespace | to_json }}
+  labels:
+    app.kubernetes.io/name: observability-common
+    app.kubernetes.io/managed-by: ansible

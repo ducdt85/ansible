@@ -1,0 +1,80 @@
+---
+# ============================================================
+# roles/k8s/loki/defaults/main.yml
+# Default variables for the Loki role (prefix: loki_)
+# ============================================================
+
+# Master switch to enable/disable the role
+loki_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+loki_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# The grafana/loki chart does not install CRDs; kept for interface parity
+loki_uninstall_delete_crds: false
+# The monitoring namespace is shared with Tempo, Prometheus and Alloy
+loki_uninstall_delete_namespace: false
+# Skip chart pre-delete hook Jobs; the role cleans up itself
+loki_uninstall_disable_hook: true
+
+# --- Release identity ----------------------------------------
+loki_release_name: "loki"
+loki_namespace: "{{ observability_namespace | default('monitoring') }}"
+
+# --- Helm chart repository & pinned version ------------------
+loki_chart_repo_name: "grafana"
+loki_chart_repo_url: "https://grafana.github.io/helm-charts"
+loki_chart_ref: "grafana/loki"
+loki_chart_version: "{{ (observability_chart_versions | default({})).get('loki', '7.3.0') }}"
+
+# Inline Helm values merged on top of the rendered values template
+loki_values: {}
+
+# --- Kubernetes connection -----------------------------------
+loki_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+loki_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+loki_atomic: true
+loki_wait: true
+loki_wait_timeout: "20m0s"
+
+# --- Readiness waits (SimpleScalable workloads) --------------
+loki_wait_retries: 60
+loki_wait_delay: 10
+
+# --- External MinIO (S3-compatible) storage ------------------
+loki_minio_endpoint: "{{ observability_minio_endpoint | default('') }}"
+loki_minio_region: "{{ observability_minio_region | default('us-east-1') }}"
+loki_minio_insecure: "{{ observability_minio_insecure | default(true) }}"
+loki_minio_secret_name: "{{ observability_minio_secret_name | default('observability-minio-secret') }}"
+loki_chunks_bucket: "{{ observability_loki_chunks_bucket | default('loki-chunks') }}"
+loki_ruler_bucket: "{{ observability_loki_ruler_bucket | default('loki-ruler') }}"
+loki_admin_bucket: "{{ observability_loki_admin_bucket | default('loki-admin') }}"
+
+# --- SimpleScalable topology ---------------------------------
+loki_write_replicas: 2
+loki_read_replicas: 2
+loki_backend_replicas: 2
+loki_gateway_replicas: 2
+loki_write_wal_size: "30Gi"
+loki_backend_size: "15Gi"
+# WAL replication factor must not exceed the number of write replicas
+loki_replication_factor: 2
+# Optional storage class for WAL and backend PVCs (empty = cluster default)
+loki_storage_class: ""
+
+# --- Ingestion, retention and caching ------------------------
+loki_retention_period: "720h"
+loki_ingestion_rate_mb: 25
+loki_ingestion_burst_size_mb: 50
+# Memcached allocated memory in MiB
+loki_chunks_cache_memory: 1024
+loki_results_cache_memory: 512
+
+# --- Resource limits (from observability_resources mapping) --
+loki_write_resources: "{{ (observability_resources | default({})).get('loki', {}).get('write', {}) }}"
+loki_read_resources: "{{ (observability_resources | default({})).get('loki', {}).get('read', {}) }}"
+loki_backend_resources: "{{ (observability_resources | default({})).get('loki', {}).get('backend', {}) }}"
+loki_gateway_resources: "{{ (observability_resources | default({})).get('loki', {}).get('gateway', {}) }}"

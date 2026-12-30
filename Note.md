@@ -1,6 +1,36 @@
 Dùng skill ansible-role-helm-builder tạo role triển khai cert-manager phiên bản v1.22.0"
 
 
+Thứ tự chạy theo playbooks/observability.yml (Ansible luôn chạy theo thứ tự khai báo trong roles:, chứ không theo thứ tự --tags truyền vào):
+
+k8s/observability_common — tạo namespace monitoring, Secret observability-minio-secret (và CA ConfigMap nếu có). Phải chạy đầu tiên vì Loki/Tempo cần Secret này.
+k8s/loki — SimpleScalable, đẩy dữ liệu vào MinIO; tạo service loki-gateway.
+k8s/tempo — distributed tracing, dùng MinIO; tạo tempo-distributed-gateway và tempo-distributed-distributor:4317.
+k8s/kube_prometheus_stack — Prometheus + Grafana; datasource Loki/Tempo trỏ tới gateway của bước 2, 3; Prometheus bật enableRemoteWriteReceiver cho Tempo metrics-generator.
+k8s/grafana_alloy — DaemonSet thu log gửi lên loki-gateway và OTLP traces gửi lên tempo-distributed-distributor:4317. Nên chạy sau cùng để đích đến đã sẵn sàng.
+Ví dụ:
+
+
+# Chạy toàn bộ theo đúng thứ tự trên
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml \
+  --vault-password-file .vault_pass
+
+# Chạy từng nhóm (tag) — vẫn theo thứ tự play
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml --tags common ...
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml --tags loki ...
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml --tags tempo ...
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml --tags prometheus ...  # hoặc grafana
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml --tags alloy ...
+
+# Chạy nhiều tag cùng lúc (vẫn theo thứ tự role: common → loki → tempo → prometheus/grafana → alloy)
+ansible-playbook -i inventories/prod/hosts playbooks/observability.yml --tags common,loki,tempo,prometheus,alloy ...
+Lưu ý:
+
+prometheus và grafana cùng trỏ tới role kube_prometheus_stack (một Helm release duy nhất), nên chạy tag nào cũng deploy cả Prometheus + Grafana.
+Task preflight có tag always nên sẽ luôn chạy để assert biến trước khi deploy.
+Nếu chạy tách lẻ thủ công, bắt buộc common phải chạy trước loki/tempo (cần Secret MinIO).
+===============================
+
 # 1. Trên host: lấy admin.conf từ master về ~/.kube/config
 mkdir -p ~/.kube
 scp root@192.168.56.11:/etc/kubernetes/admin.conf ~/.kube/config

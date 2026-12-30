@@ -1,0 +1,154 @@
+---
+# ============================================================
+# Production Observability Stack — single source of truth
+# Consumed by roles/k8s/observability_common, loki, tempo,
+# kube_prometheus_stack and grafana_alloy.
+# Secrets live in the vault-encrypted vault.yml next to this file.
+# ============================================================
+
+# --- Namespace & shared Kubernetes objects -------------------
+observability_namespace: "monitoring"
+observability_minio_secret_name: "observability-minio-secret"
+observability_minio_ca_configmap_name: "observability-minio-ca"
+# Optional PEM CA bundle for the internal MinIO endpoint (empty = disabled)
+observability_minio_ca_cert: ""
+
+# --- External MinIO cluster (HAProxy VIP) --------------------
+observability_minio_endpoint: "http://minio-vip.example.internal:9000"
+observability_minio_region: "us-east-1"
+# true when the HAProxy VIP terminates plain HTTP (internal network)
+observability_minio_insecure: true
+
+# --- Pre-existing MinIO buckets ------------------------------
+observability_loki_chunks_bucket: "loki-chunks"
+observability_loki_ruler_bucket: "loki-ruler"
+observability_loki_admin_bucket: "loki-admin"
+observability_tempo_traces_bucket: "tempo-traces"
+
+# --- Internal cluster service URLs ---------------------------
+observability_loki_gateway_url: "http://loki-gateway.monitoring.svc.cluster.local"
+observability_tempo_gateway_url: "http://tempo-distributed-gateway.monitoring.svc.cluster.local"
+observability_tempo_distributor_grpc_url: "tempo-distributed-distributor.monitoring.svc.cluster.local:4317"
+observability_prometheus_remote_write_url: "http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/write"
+
+# --- Pinned Helm chart versions ------------------------------
+observability_chart_versions:
+  loki: "7.3.0"
+  tempo: "1.61.3"
+  kube_prometheus_stack: "88.3.0"
+  grafana_alloy: "1.11.1"
+
+# --- Resource requests/limits ---------------------------------
+# Roles map these blocks into their Helm values via observability_resources
+observability_resources:
+  loki:
+    write:
+      requests:
+        cpu: "1"
+        memory: "2Gi"
+      limits:
+        cpu: "4"
+        memory: "8Gi"
+    read:
+      requests:
+        cpu: "500m"
+        memory: "1Gi"
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+    backend:
+      requests:
+        cpu: "500m"
+        memory: "1Gi"
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+    gateway:
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+
+  tempo:
+    ingester:
+      requests:
+        cpu: "500m"
+        memory: "2Gi"
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+    distributor:
+      requests:
+        cpu: "500m"
+        memory: "512Mi"
+      limits:
+        cpu: "2"
+        memory: "2Gi"
+    querier:
+      requests:
+        cpu: "500m"
+        memory: "1Gi"
+      limits:
+        cpu: "2"
+        memory: "4Gi"
+    compactor:
+      requests:
+        cpu: "250m"
+        memory: "1Gi"
+      limits:
+        cpu: "1"
+        memory: "2Gi"
+    gateway:
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    metrics_generator:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1"
+        memory: "2Gi"
+
+  prometheus:
+    prometheus:
+      requests:
+        cpu: "1"
+        memory: "4Gi"
+      limits:
+        cpu: "4"
+        memory: "16Gi"
+    grafana:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1"
+        memory: "2Gi"
+    alertmanager:
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+    prometheus_operator:
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
+      limits:
+        cpu: "500m"
+        memory: "512Mi"
+
+  alloy:
+    requests:
+      cpu: "250m"
+      memory: "256Mi"
+    limits:
+      cpu: "1"
+      memory: "1Gi"

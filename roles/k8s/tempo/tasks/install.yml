@@ -1,0 +1,66 @@
+---
+# ============================================================
+# roles/k8s/tempo/tasks/install.yml
+# Detect stale Helm releases, then delegate chart install to base/helm
+# ============================================================
+
+# Failed/uninstalling releases block `helm upgrade -i` with a cryptic
+# "has no deployed releases" error; fail fast with an actionable message.
+- name: Read existing Tempo Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ tempo_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ tempo_release_name }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Determine current Tempo Helm release status
+  ansible.builtin.set_fact:
+    tempo_release_status: >-
+      {%- set secrets = tempo_release_secrets.resources | default([]) -%}
+      {%- if secrets | length == 0 -%}
+      absent
+      {%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max -%}
+      {{ secrets | selectattr('metadata.labels.version', 'equalto', latest | string)
+         | map(attribute='metadata.labels.status') | list | first }}
+      {%- endif -%}
+  tags: [install]
+
+- name: Assert Tempo Helm release is not stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - tempo_release_status not in ['failed', 'uninstalling']
+    fail_msg: >-
+      Helm release '{{ tempo_release_name }}' is stuck in stale state
+      '{{ tempo_release_status }}'. Run the role with '--tags uninstall'
+      to clean it up, then run the playbook again.
+    quiet: true
+  tags: [install]
+
+- name: Deploy Tempo Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ tempo_release_name }}"
+    helm_base_namespace: "{{ tempo_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ tempo_chart_repo_name }}"
+    helm_base_repo_url: "{{ tempo_chart_repo_url }}"
+    helm_base_chart_ref: "{{ tempo_chart_ref }}"
+    helm_base_chart_version: "{{ tempo_chart_version }}"
+    helm_base_kubeconfig: "{{ tempo_kubeconfig }}"
+    helm_base_context: "{{ tempo_kube_context }}"
+    helm_base_values: "{{ tempo_values }}"
+    helm_base_values_template: "{{ role_path }}/templates/values.yml.j2"
+    helm_base_atomic: "{{ tempo_atomic }}"
+    helm_base_wait: "{{ tempo_wait }}"
+    helm_base_wait_timeout: "{{ tempo_wait_timeout }}"
+  tags: [install]

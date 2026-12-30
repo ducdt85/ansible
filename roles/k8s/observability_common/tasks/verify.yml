@@ -1,0 +1,53 @@
+---
+# ============================================================
+# roles/k8s/observability_common/tasks/verify.yml
+# Confirm that the namespace, Secret and optional CA ConfigMap exist
+# ============================================================
+
+- name: Read observability namespace
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Namespace
+    name: "{{ observability_namespace }}"
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  register: observability_common_namespace_result
+  tags: [verify]
+
+# Secret content must never be printed in logs
+- name: Read MinIO credentials Secret metadata
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    name: "{{ observability_minio_secret_name }}"
+    namespace: "{{ observability_namespace }}"
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  register: observability_common_secret_result
+  no_log: true
+  tags: [verify]
+
+- name: Read optional internal CA ConfigMap
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: ConfigMap
+    name: "{{ observability_minio_ca_configmap_name | default('observability-minio-ca') }}"
+    namespace: "{{ observability_namespace }}"
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  register: observability_common_ca_result
+  when: (observability_minio_ca_cert | default('') | length) > 0
+  tags: [verify]
+
+- name: Assert shared observability resources exist
+  ansible.builtin.assert:
+    that:
+      - observability_common_namespace_result.resources | default([]) | length > 0
+      - observability_common_secret_result.resources | default([]) | length > 0
+      - (observability_minio_ca_cert | default('') | length == 0) or
+        (observability_common_ca_result.resources | default([]) | length > 0)
+    fail_msg: >-
+      Required shared observability resources (namespace '{{ observability_namespace }}'
+      and inline Secret '{{ observability_minio_secret_name }}') were not found.
+    quiet: true
+  tags: [verify]

@@ -1,0 +1,14 @@
+# ============================================================
+# Optional internal CA ConfigMap rendered by Ansible
+# Role: roles/k8s/observability_common
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ (observability_minio_ca_configmap_name | default('observability-minio-ca')) | to_json }}
+  namespace: {{ observability_namespace | to_json }}
+  labels:
+    app.kubernetes.io/name: observability-common
+    app.kubernetes.io/managed-by: ansible
+data:
+  ca.crt: {{ observability_minio_ca_cert | default('') | to_json }}

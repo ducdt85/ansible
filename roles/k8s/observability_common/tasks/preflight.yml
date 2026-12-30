@@ -1,0 +1,48 @@
+---
+# ============================================================
+# roles/k8s/observability_common/tasks/preflight.yml
+# Validate shared observability inputs before touching the cluster
+# ============================================================
+
+- name: Assert shared observability configuration is valid
+  ansible.builtin.assert:
+    that:
+      - observability_common_state in ['present', 'absent']
+      - observability_namespace is defined
+      - observability_namespace is string
+      - observability_namespace | length > 0
+      - observability_minio_endpoint is defined
+      - observability_minio_endpoint is string
+      - observability_minio_endpoint | length > 0
+      - observability_minio_endpoint is match('^https?://')
+      - observability_minio_secret_name is defined
+      - observability_minio_secret_name is string
+      - observability_minio_secret_name | length > 0
+      - observability_minio_access_key is defined
+      - observability_minio_access_key is string
+      - observability_minio_access_key | length > 0
+      - observability_minio_secret_key is defined
+      - observability_minio_secret_key is string
+      - observability_minio_secret_key | length > 0
+    fail_msg: >-
+      Shared observability variables are missing or invalid. Define
+      observability_namespace, observability_minio_endpoint and the vault-backed
+      observability_minio_access_key / observability_minio_secret_key in
+      inventories/<env>/group_vars/k8s_cluster/observability.yml and vault.yml.
+    quiet: true
+  tags: [preflight]
+
+# The internal CA ConfigMap is optional, but its name must be set when a
+# PEM bundle is supplied
+- name: Assert optional MinIO CA configuration is valid
+  ansible.builtin.assert:
+    that:
+      - (observability_minio_ca_cert | default('')) is string
+      - (observability_minio_ca_cert | default('') | length == 0) or
+        ((observability_minio_ca_configmap_name | default('')) is string and
+         (observability_minio_ca_configmap_name | default('') | length > 0))
+    fail_msg: >-
+      observability_minio_ca_cert must be a string and requires a non-empty
+      observability_minio_ca_configmap_name when a CA bundle is provided.
+    quiet: true
+  tags: [preflight]

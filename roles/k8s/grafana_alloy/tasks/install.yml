@@ -1,0 +1,66 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/tasks/install.yml
+# Detect stale Helm releases, then delegate chart install to base/helm
+# ============================================================
+
+# Failed/uninstalling releases block `helm upgrade -i` with a cryptic
+# "has no deployed releases" error; fail fast with an actionable message.
+- name: Read existing Grafana Alloy Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ grafana_alloy_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ grafana_alloy_release_name }}"
+    kubeconfig: "{{ grafana_alloy_kubeconfig if grafana_alloy_kubeconfig | length > 0 else omit }}"
+    context: "{{ grafana_alloy_kube_context if grafana_alloy_kube_context | length > 0 else omit }}"
+  register: grafana_alloy_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Determine current Grafana Alloy Helm release status
+  ansible.builtin.set_fact:
+    grafana_alloy_release_status: >-
+      {%- set secrets = grafana_alloy_release_secrets.resources | default([]) -%}
+      {%- if secrets | length == 0 -%}
+      absent
+      {%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max -%}
+      {{ secrets | selectattr('metadata.labels.version', 'equalto', latest | string)
+         | map(attribute='metadata.labels.status') | list | first }}
+      {%- endif -%}
+  tags: [install]
+
+- name: Assert Grafana Alloy Helm release is not stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - grafana_alloy_release_status not in ['failed', 'uninstalling']
+    fail_msg: >-
+      Helm release '{{ grafana_alloy_release_name }}' is stuck in stale state
+      '{{ grafana_alloy_release_status }}'. Run the role with '--tags uninstall'
+      to clean it up, then run the playbook again.
+    quiet: true
+  tags: [install]
+
+- name: Deploy Grafana Alloy Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ grafana_alloy_release_name }}"
+    helm_base_namespace: "{{ grafana_alloy_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ grafana_alloy_chart_repo_name }}"
+    helm_base_repo_url: "{{ grafana_alloy_chart_repo_url }}"
+    helm_base_chart_ref: "{{ grafana_alloy_chart_ref }}"
+    helm_base_chart_version: "{{ grafana_alloy_chart_version }}"
+    helm_base_kubeconfig: "{{ grafana_alloy_kubeconfig }}"
+    helm_base_context: "{{ grafana_alloy_kube_context }}"
+    helm_base_values: "{{ grafana_alloy_values }}"
+    helm_base_values_template: "{{ role_path }}/templates/values.yml.j2"
+    helm_base_atomic: "{{ grafana_alloy_atomic }}"
+    helm_base_wait: "{{ grafana_alloy_wait }}"
+    helm_base_wait_timeout: "{{ grafana_alloy_wait_timeout }}"
+  tags: [install]

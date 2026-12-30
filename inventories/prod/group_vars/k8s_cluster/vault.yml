@@ -1,0 +1,13 @@
+---
+# ============================================================
+# Vault-protected observability credentials (TEMPLATE)
+# Replace placeholders, then encrypt before running the playbook:
+#   ansible-vault encrypt inventories/prod/group_vars/k8s_cluster/vault.yml
+# ============================================================
+
+# External MinIO access key/secret written to observability-minio-secret
+observability_minio_access_key: "REPLACE_ME_MINIO_ACCESS_KEY"
+observability_minio_secret_key: "REPLACE_ME_MINIO_SECRET_KEY"
+
+# Grafana admin password
+observability_grafana_admin_password: "REPLACE_ME_GRAFANA_ADMIN_PASSWORD"

@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for Grafana Alloy
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [grafana_alloy, preflight, always]
+
+- name: Install Grafana Alloy Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - grafana_alloy_enabled | bool
+    - grafana_alloy_state == 'present'
+  tags: [grafana_alloy, install]
+
+- name: Wait for Grafana Alloy DaemonSet
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - grafana_alloy_enabled | bool
+    - grafana_alloy_state == 'present'
+  tags: [grafana_alloy, configure]
+
+- name: Verify Grafana Alloy DaemonSet
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - grafana_alloy_enabled | bool
+    - grafana_alloy_state == 'present'
+  tags: [grafana_alloy, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall Grafana Alloy
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - grafana_alloy_enabled | bool
+    - grafana_alloy_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [grafana_alloy, uninstall]

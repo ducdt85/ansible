@@ -1,0 +1,52 @@
+---
+# ============================================================
+# roles/k8s/tempo/tasks/preflight.yml
+# Validate required inputs before touching the cluster
+# ============================================================
+
+- name: Assert Tempo configuration is valid
+  ansible.builtin.assert:
+    that:
+      - tempo_state in ['present', 'absent']
+      - tempo_release_name | length > 0
+      - tempo_namespace | length > 0
+      - tempo_chart_version | length > 0
+      - tempo_minio_endpoint | length > 0
+      - tempo_minio_endpoint is match('^https?://')
+      - tempo_minio_secret_name | length > 0
+      - tempo_traces_bucket | length > 0
+      - (tempo_ingester_replicas | int) >= 1
+      - (tempo_distributor_replicas | int) >= 1
+      - (tempo_querier_replicas | int) >= 1
+      - (tempo_compactor_replicas | int) >= 1
+      - (tempo_gateway_replicas | int) >= 1
+      - (tempo_metrics_generator_replicas | int) >= 1
+      - (tempo_replication_factor | int) >= 1
+      - (tempo_replication_factor | int) <= (tempo_ingester_replicas | int)
+      - tempo_ingester_size | length > 0
+      - tempo_retention | length > 0
+      - tempo_metrics_generator_processors is sequence
+      - tempo_metrics_generator_processors | length > 0
+      - tempo_metrics_generator_remote_write_url | length > 0
+      - tempo_values is mapping
+    fail_msg: >-
+      Invalid Tempo configuration. Ensure chart version is pinned, the external
+      MinIO endpoint/bucket/secret are set, replicas and retention are valid,
+      and the metrics-generator processors list is not empty.
+    quiet: true
+  tags: [preflight]
+
+# Metrics-generator processors must be supported Tempo processor names
+- name: Assert Tempo metrics-generator processors are valid
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - item in ['service-graphs', 'span-metrics']
+    fail_msg: >-
+      Unsupported Tempo metrics-generator processor '{{ item }}'. Allowed
+      values are 'service-graphs' and 'span-metrics'.
+    quiet: true
+  loop: "{{ tempo_metrics_generator_processors }}"
+  loop_control:
+    label: "{{ item }}"
+  tags: [preflight]

@@ -1,0 +1,85 @@
+---
+# ============================================================
+# roles/k8s/tempo/tasks/configure.yml
+# Wait for Tempo distributed workloads to become ready
+# ============================================================
+
+- name: Wait for Tempo ingester StatefulSet to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ tempo_release_name }}-ingester"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_ingester_status
+  until: >
+    tempo_ingester_status.resources | length > 0 and
+    (tempo_ingester_status.resources[0].status.readyReplicas | default(0)) >= (tempo_ingester_replicas | int)
+  retries: "{{ tempo_wait_retries }}"
+  delay: "{{ tempo_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Tempo distributor Deployment to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-distributor"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_distributor_status
+  until: >
+    tempo_distributor_status.resources | length > 0 and
+    (tempo_distributor_status.resources[0].status.availableReplicas | default(0)) >= (tempo_distributor_replicas | int)
+  retries: "{{ tempo_wait_retries }}"
+  delay: "{{ tempo_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Tempo querier Deployment to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-querier"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_querier_status
+  until: >
+    tempo_querier_status.resources | length > 0 and
+    (tempo_querier_status.resources[0].status.availableReplicas | default(0)) >= (tempo_querier_replicas | int)
+  retries: "{{ tempo_wait_retries }}"
+  delay: "{{ tempo_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Tempo compactor Deployment to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-compactor"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_compactor_status
+  until: >
+    tempo_compactor_status.resources | length > 0 and
+    (tempo_compactor_status.resources[0].status.availableReplicas | default(0)) >= (tempo_compactor_replicas | int)
+  retries: "{{ tempo_wait_retries }}"
+  delay: "{{ tempo_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Tempo gateway Deployment to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-gateway"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_gateway_status
+  until: >
+    tempo_gateway_status.resources | length > 0 and
+    (tempo_gateway_status.resources[0].status.availableReplicas | default(0)) >= (tempo_gateway_replicas | int)
+  retries: "{{ tempo_wait_retries }}"
+  delay: "{{ tempo_wait_delay }}"
+  tags: [configure]

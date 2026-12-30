@@ -1,0 +1,40 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/prod/hosts playbooks/observability.yml -Dv \
+#   --vault-password-file .vault_pass
+# Deploy the full Kubernetes observability stack (Loki, Tempo,
+# kube-prometheus-stack and Grafana Alloy) connected to an external MinIO cluster.
+# Runs from the first Kubernetes control plane node with kubeconfig access.
+#
+# Tags:
+#   common            shared namespace, MinIO Secret, optional CA ConfigMap
+#   loki              Loki SimpleScalable stack
+#   tempo             Tempo distributed tracing stack
+#   prometheus        Prometheus / kube-prometheus-stack release (includes Grafana)
+#   grafana           Grafana / kube-prometheus-stack release (includes Prometheus)
+#   alloy             Grafana Alloy DaemonSet (logs + OTLP traces)
+#   preflight         validation only
+#   install           Helm install/upgrade tasks only
+#   configure         readiness waits only
+#   verify            post-deploy assertions only
+#   uninstall         remove releases/resources
+# ============================================================
+- name: Deploy Kubernetes observability stack
+  hosts: k8s_control_plane[0]
+  gather_facts: false
+
+  roles:
+    - role: k8s/observability_common  # noqa: role-name[path]
+      tags: [common]
+
+    - role: k8s/loki  # noqa: role-name[path]
+      tags: [loki]
+
+    - role: k8s/tempo  # noqa: role-name[path]
+      tags: [tempo]
+
+    - role: k8s/kube_prometheus_stack  # noqa: role-name[path]
+      tags: [prometheus, grafana]
+
+    - role: k8s/grafana_alloy  # noqa: role-name[path]
+      tags: [alloy]

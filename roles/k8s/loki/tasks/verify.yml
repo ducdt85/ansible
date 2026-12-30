@@ -1,0 +1,63 @@
+---
+# ============================================================
+# roles/k8s/loki/tasks/verify.yml
+# Confirm that the Loki SimpleScalable workloads exist in the cluster
+# ============================================================
+
+- name: Read Loki gateway Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ loki_release_name }}-gateway"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_verify_gateway
+  tags: [verify]
+
+- name: Read Loki write StatefulSet
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ loki_release_name }}-write"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_verify_write
+  tags: [verify]
+
+- name: Read Loki read Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ loki_release_name }}-read"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_verify_read
+  tags: [verify]
+
+- name: Read Loki backend StatefulSet
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ loki_release_name }}-backend"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_verify_backend
+  tags: [verify]
+
+- name: Assert Loki workloads exist
+  ansible.builtin.assert:
+    that:
+      - loki_verify_gateway.resources | default([]) | length > 0
+      - loki_verify_write.resources | default([]) | length > 0
+      - loki_verify_read.resources | default([]) | length > 0
+      - loki_verify_backend.resources | default([]) | length > 0
+    fail_msg: >-
+      Loki workloads were not found in namespace '{{ loki_namespace }}'. Expected
+      gateway/read Deployments and write/backend StatefulSets with prefix
+      '{{ loki_release_name }}-'.
+    quiet: true
+  tags: [verify]

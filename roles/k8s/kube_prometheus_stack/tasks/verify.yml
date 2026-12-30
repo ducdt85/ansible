@@ -1,0 +1,39 @@
+---
+# ============================================================
+# roles/k8s/kube_prometheus_stack/tasks/verify.yml
+# Confirm that the Prometheus CR and Grafana Deployment exist
+# ============================================================
+
+- name: Read Prometheus custom resource
+  kubernetes.core.k8s_info:
+    api_version: monitoring.coreos.com/v1
+    kind: Prometheus
+    name: "{{ kube_prometheus_stack_prometheus_cr_name }}"
+    namespace: "{{ kube_prometheus_stack_namespace }}"
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  register: kube_prometheus_stack_verify_prometheus
+  tags: [verify]
+
+- name: Read Grafana Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ kube_prometheus_stack_grafana_deployment_name }}"
+    namespace: "{{ kube_prometheus_stack_namespace }}"
+    kubeconfig: "{{ kube_prometheus_stack_kubeconfig if kube_prometheus_stack_kubeconfig | length > 0 else omit }}"
+    context: "{{ kube_prometheus_stack_kube_context if kube_prometheus_stack_kube_context | length > 0 else omit }}"
+  register: kube_prometheus_stack_verify_grafana
+  tags: [verify]
+
+- name: Assert kube-prometheus-stack resources exist
+  ansible.builtin.assert:
+    that:
+      - kube_prometheus_stack_verify_prometheus.resources | default([]) | length > 0
+      - kube_prometheus_stack_verify_grafana.resources | default([]) | length > 0
+    fail_msg: >-
+      Prometheus custom resource '{{ kube_prometheus_stack_prometheus_cr_name }}' or
+      Grafana Deployment '{{ kube_prometheus_stack_grafana_deployment_name }}' was not
+      found in namespace '{{ kube_prometheus_stack_namespace }}'.
+    quiet: true
+  tags: [verify]

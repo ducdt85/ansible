@@ -1,0 +1,138 @@
+# ============================================================
+# Helm values for grafana/alloy (DaemonSet log + OTLP collector)
+# Rendered by Ansible from roles/k8s/grafana_alloy/templates/values.yml.j2
+# ============================================================
+
+# Alloy does not need its operator CRDs for file-based collection
+crds:
+  create: false
+
+# Run one Alloy pod per node and tolerate every node taint
+controller:
+  type: daemonset
+  tolerations:
+    - operator: Exists
+
+alloy:
+  # The chart injects HOSTNAME from spec.nodeName by default, which lets the
+  # config filter pods discovered on the local node via sys.env("HOSTNAME")
+  mounts:
+    # Mount host /var/log read-only to read pod log files directly
+    varlog: true
+  # Expose OTLP gRPC/HTTP receivers on the Alloy Service
+  extraPorts:
+    - name: otlp-grpc
+      port: {{ grafana_alloy_otlp_grpc_port | int }}
+      targetPort: {{ grafana_alloy_otlp_grpc_port | int }}
+      protocol: TCP
+    - name: otlp-http
+      port: {{ grafana_alloy_otlp_http_port | int }}
+      targetPort: {{ grafana_alloy_otlp_http_port | int }}
+      protocol: TCP
+  resources: {{ grafana_alloy_resources | to_json }}
+  configMap:
+    create: true
+    content: |
+      logging {
+        level  = "info"
+        format = "logfmt"
+      }
+
+      // Discover Kubernetes pods cluster-wide; relabel keeps only local node pods
+      discovery.kubernetes "pods" {
+        role = "pod"
+      }
+
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_node_name"]
+          regex         = sys.env("HOSTNAME")
+          action        = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid"]
+          target_label  = "__path__"
+          replacement   = "/var/log/pods/*$1/*.log"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          target_label  = "app"
+        }
+      }
+
+      // Read pod logs directly from the mounted host /var/log directory
+      loki.source.file "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.pods.receiver]
+      }
+
+      loki.process "pods" {
+        forward_to = [loki.write.gateway.receiver]
+
+        // Drop successful health/readiness/metrics probe noise (200 OK)
+        stage.drop {
+          expression          = ".*(/healthz|/readyz|/metrics).* 200 .*"
+          drop_counter_reason = "healthz_readyz_metrics_200_ok"
+        }
+      }
+
+      loki.write "gateway" {
+        endpoint {
+          url        = {{ grafana_alloy_loki_push_url | to_json }}
+          batch_size = {{ grafana_alloy_log_batch_size | to_json }}
+          batch_wait = {{ grafana_alloy_log_batch_wait | to_json }}
+        }
+      }
+
+      // OTLP trace ingestion from applications
+      otelcol.receiver.otlp "default" {
+        grpc {
+          endpoint = "0.0.0.0:{{ grafana_alloy_otlp_grpc_port | int }}"
+        }
+
+        http {
+          endpoint = "0.0.0.0:{{ grafana_alloy_otlp_http_port | int }}"
+        }
+
+        output {
+          traces = [otelcol.processor.batch.default.input]
+        }
+      }
+
+      otelcol.processor.batch "default" {
+        send_batch_size = {{ grafana_alloy_trace_batch_size | int }}
+        timeout         = {{ grafana_alloy_trace_batch_timeout | to_json }}
+
+        output {
+          traces = [otelcol.exporter.otlp.tempo.input]
+        }
+      }
+
+      otelcol.exporter.otlp "tempo" {
+        client {
+          endpoint = {{ grafana_alloy_tempo_otlp_endpoint | to_json }}
+
+          tls {
+            insecure = true
+          }
+        }
+      }

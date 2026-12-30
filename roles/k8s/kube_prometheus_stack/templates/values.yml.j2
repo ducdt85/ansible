@@ -1,0 +1,95 @@
+# ============================================================
+# Helm values for prometheus-community/kube-prometheus-stack
+# Rendered by Ansible from roles/k8s/kube_prometheus_stack/templates/values.yml.j2
+# ============================================================
+
+# --- Prometheus -------------------------------------------------
+prometheus:
+  prometheusSpec:
+    retention: {{ kube_prometheus_stack_prometheus_retention | to_json }}
+    enableRemoteWriteReceiver: true
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes:
+            - ReadWriteOnce
+{% if kube_prometheus_stack_prometheus_storage_class | length > 0 %}
+          storageClassName: {{ kube_prometheus_stack_prometheus_storage_class | to_json }}
+{% endif %}
+          resources:
+            requests:
+              storage: {{ kube_prometheus_stack_prometheus_storage_size | to_json }}
+    resources: {{ kube_prometheus_stack_prometheus_resources | to_json }}
+    # Scrape the external MinIO cluster metrics endpoint
+    additionalScrapeConfigs:
+      - job_name: minio-cluster
+        metrics_path: {{ kube_prometheus_stack_minio_metrics_path | to_json }}
+        scheme: {{ kube_prometheus_stack_minio_scrape_scheme | to_json }}
+        honor_labels: true
+        static_configs:
+          - targets:
+              - {{ kube_prometheus_stack_minio_scrape_target | to_json }}
+            labels:
+              cluster: minio-external
+
+# --- Alertmanager -----------------------------------------------
+alertmanager:
+  alertmanagerSpec:
+    resources: {{ kube_prometheus_stack_alertmanager_resources | to_json }}
+
+# --- Prometheus Operator ----------------------------------------
+prometheusOperator:
+  resources: {{ kube_prometheus_stack_prometheus_operator_resources | to_json }}
+
+# --- Grafana ----------------------------------------------------
+grafana:
+  enabled: true
+  adminUser: {{ kube_prometheus_stack_grafana_admin_user | to_json }}
+{% if kube_prometheus_stack_grafana_admin_password | length > 0 %}
+  adminPassword: {{ kube_prometheus_stack_grafana_admin_password | to_json }}
+{% endif %}
+  persistence:
+    enabled: true
+    type: sts
+    size: {{ kube_prometheus_stack_grafana_storage_size | to_json }}
+{% if kube_prometheus_stack_grafana_storage_class | length > 0 %}
+    storageClassName: {{ kube_prometheus_stack_grafana_storage_class | to_json }}
+{% endif %}
+  resources: {{ kube_prometheus_stack_grafana_resources | to_json }}
+  # Loki/Tempo datasources with bidirectional trace<->log correlation
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: {{ kube_prometheus_stack_loki_datasource_url | to_json }}
+      jsonData:
+        timeout: 60
+        maxLines: 1000
+        # Link log lines containing trace_id to the Tempo datasource
+        derivedFields:
+          - name: TraceID
+            matcherRegex: 'trace_id=(\w+)'
+            datasourceUid: tempo
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      access: proxy
+      url: {{ kube_prometheus_stack_tempo_datasource_url | to_json }}
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: "-5m"
+          spanEndTimeShift: "5m"
+          filterByTraceID: true
+          filterBySpanID: false
+          customQuery: false
+          tags:
+            - key: service.name
+              value: service_name
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true
+        lokiSearch:
+          datasourceUid: loki

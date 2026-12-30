@@ -1,0 +1,75 @@
+---
+# ============================================================
+# roles/k8s/tempo/tasks/verify.yml
+# Confirm that Tempo distributed workloads exist in the cluster
+# ============================================================
+
+- name: Read Tempo ingester StatefulSet
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ tempo_release_name }}-ingester"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_verify_ingester
+  tags: [verify]
+
+- name: Read Tempo distributor Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-distributor"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_verify_distributor
+  tags: [verify]
+
+- name: Read Tempo querier Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-querier"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_verify_querier
+  tags: [verify]
+
+- name: Read Tempo compactor Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-compactor"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_verify_compactor
+  tags: [verify]
+
+- name: Read Tempo gateway Deployment
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ tempo_release_name }}-gateway"
+    namespace: "{{ tempo_namespace }}"
+    kubeconfig: "{{ tempo_kubeconfig if tempo_kubeconfig | length > 0 else omit }}"
+    context: "{{ tempo_kube_context if tempo_kube_context | length > 0 else omit }}"
+  register: tempo_verify_gateway
+  tags: [verify]
+
+- name: Assert Tempo workloads exist
+  ansible.builtin.assert:
+    that:
+      - tempo_verify_ingester.resources | default([]) | length > 0
+      - tempo_verify_distributor.resources | default([]) | length > 0
+      - tempo_verify_querier.resources | default([]) | length > 0
+      - tempo_verify_compactor.resources | default([]) | length > 0
+      - tempo_verify_gateway.resources | default([]) | length > 0
+    fail_msg: >-
+      Tempo workloads were not found in namespace '{{ tempo_namespace }}'. Expected
+      ingester StatefulSet and distributor/querier/compactor/gateway Deployments
+      with prefix '{{ tempo_release_name }}-'.
+    quiet: true
+  tags: [verify]

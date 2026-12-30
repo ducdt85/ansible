@@ -1,0 +1,30 @@
+---
+# ============================================================
+# roles/k8s/kube_prometheus_stack/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: kube_prometheus_stack
+  author: DevOps Platform Team
+  description: >-
+    Install and configure kube-prometheus-stack (Prometheus, Grafana and
+    Alertmanager) on Kubernetes with persistent storage, MinIO cluster metric
+    scraping and correlated Loki/Tempo Grafana datasources.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - monitoring
+    - prometheus
+    - grafana
+    - helm
+
+# helm_base handles Helm repository registration, version-pinned chart
+# install/upgrade and pod readiness; it is invoked via include_role in
+# tasks/install.yml so callers keep full control over variable scoping.
+dependencies: []

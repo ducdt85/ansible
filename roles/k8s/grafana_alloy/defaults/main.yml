@@ -1,0 +1,64 @@
+---
+# ============================================================
+# roles/k8s/grafana_alloy/defaults/main.yml
+# Default variables for Grafana Alloy (prefix: grafana_alloy_)
+# ============================================================
+
+# Master switch to enable/disable the role
+grafana_alloy_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+grafana_alloy_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Alloy CRDs are not installed by this role (crds.create: false)
+grafana_alloy_uninstall_delete_crds: false
+# The monitoring namespace is shared with Loki, Tempo and Prometheus
+grafana_alloy_uninstall_delete_namespace: false
+# Skip chart pre-delete hook Jobs; the role cleans up itself
+grafana_alloy_uninstall_disable_hook: true
+
+# --- Release identity ----------------------------------------
+grafana_alloy_release_name: "alloy"
+grafana_alloy_namespace: "{{ observability_namespace | default('monitoring') }}"
+
+# --- Helm chart repository & pinned version ------------------
+grafana_alloy_chart_repo_name: "grafana"
+grafana_alloy_chart_repo_url: "https://grafana.github.io/helm-charts"
+grafana_alloy_chart_ref: "grafana/alloy"
+grafana_alloy_chart_version: >-
+  {{ (observability_chart_versions | default({})).get('grafana_alloy', '1.11.1') }}
+
+# Inline Helm values merged on top of the rendered values template
+grafana_alloy_values: {}
+
+# --- Kubernetes connection -----------------------------------
+grafana_alloy_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+grafana_alloy_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+grafana_alloy_atomic: true
+grafana_alloy_wait: true
+grafana_alloy_wait_timeout: "10m0s"
+
+# --- Readiness waits (DaemonSet) -----------------------------
+grafana_alloy_wait_retries: 60
+grafana_alloy_wait_delay: 10
+
+# --- Logs pipeline -------------------------------------------
+grafana_alloy_loki_push_url: >-
+  {{ (observability_loki_gateway_url | default('http://loki-gateway.monitoring.svc.cluster.local'))
+     | regex_replace('/+$', '') }}/loki/api/v1/push
+grafana_alloy_log_batch_size: "1MiB"
+grafana_alloy_log_batch_wait: "1s"
+
+# --- Tracing (OTLP) pipeline ---------------------------------
+grafana_alloy_tempo_otlp_endpoint: >-
+  {{ observability_tempo_distributor_grpc_url | default('tempo-distributed-distributor.monitoring.svc.cluster.local:4317') }}
+grafana_alloy_otlp_grpc_port: 4317
+grafana_alloy_otlp_http_port: 4318
+grafana_alloy_trace_batch_size: 1024
+grafana_alloy_trace_batch_timeout: "2s"
+
+# --- Resource limits (from observability_resources mapping) --
+grafana_alloy_resources: "{{ (observability_resources | default({})).get('alloy', {}) }}"

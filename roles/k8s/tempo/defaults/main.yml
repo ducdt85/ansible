@@ -1,0 +1,82 @@
+---
+# ============================================================
+# roles/k8s/tempo/defaults/main.yml
+# Default variables for the Tempo role (prefix: tempo_)
+# ============================================================
+
+# Master switch to enable/disable the role
+tempo_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+tempo_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# The grafana/tempo-distributed chart does not install CRDs
+tempo_uninstall_delete_crds: false
+# The monitoring namespace is shared with Loki, Prometheus and Alloy
+tempo_uninstall_delete_namespace: false
+# Skip chart pre-delete hook Jobs; the role cleans up itself
+tempo_uninstall_disable_hook: true
+
+# --- Release identity ----------------------------------------
+# Release name keeps chart resource names as tempo-distributed-*
+tempo_release_name: "tempo-distributed"
+tempo_namespace: "{{ observability_namespace | default('monitoring') }}"
+
+# --- Helm chart repository & pinned version ------------------
+tempo_chart_repo_name: "grafana"
+tempo_chart_repo_url: "https://grafana.github.io/helm-charts"
+tempo_chart_ref: "grafana/tempo-distributed"
+tempo_chart_version: "{{ (observability_chart_versions | default({})).get('tempo', '1.61.3') }}"
+
+# Inline Helm values merged on top of the rendered values template
+tempo_values: {}
+
+# --- Kubernetes connection -----------------------------------
+tempo_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+tempo_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+tempo_atomic: true
+tempo_wait: true
+tempo_wait_timeout: "20m0s"
+
+# --- Readiness waits (distributed Tempo workloads) -----------
+tempo_wait_retries: 60
+tempo_wait_delay: 10
+
+# --- External MinIO (S3-compatible) storage ------------------
+tempo_minio_endpoint: "{{ observability_minio_endpoint | default('') }}"
+tempo_minio_region: "{{ observability_minio_region | default('us-east-1') }}"
+tempo_minio_insecure: "{{ observability_minio_insecure | default(true) }}"
+tempo_minio_secret_name: "{{ observability_minio_secret_name | default('observability-minio-secret') }}"
+tempo_traces_bucket: "{{ observability_tempo_traces_bucket | default('tempo-traces') }}"
+
+# --- Distributed topology ------------------------------------
+tempo_ingester_replicas: 2
+tempo_distributor_replicas: 2
+tempo_querier_replicas: 2
+tempo_compactor_replicas: 1
+tempo_gateway_replicas: 2
+tempo_metrics_generator_replicas: 1
+tempo_ingester_size: "15Gi"
+# Replication factor must not exceed the number of ingester replicas
+tempo_replication_factor: 2
+# Optional storage class for ingester PVCs (empty = cluster default)
+tempo_storage_class: ""
+
+# --- Retention and metrics generator -------------------------
+tempo_retention: "336h"
+tempo_metrics_generator_processors:
+  - "service-graphs"
+  - "span-metrics"
+tempo_metrics_generator_remote_write_url: >-
+  {{ observability_prometheus_remote_write_url | default('http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/write') }}
+
+# --- Resource limits (from observability_resources mapping) --
+tempo_ingester_resources: "{{ (observability_resources | default({})).get('tempo', {}).get('ingester', {}) }}"
+tempo_distributor_resources: "{{ (observability_resources | default({})).get('tempo', {}).get('distributor', {}) }}"
+tempo_querier_resources: "{{ (observability_resources | default({})).get('tempo', {}).get('querier', {}) }}"
+tempo_compactor_resources: "{{ (observability_resources | default({})).get('tempo', {}).get('compactor', {}) }}"
+tempo_gateway_resources: "{{ (observability_resources | default({})).get('tempo', {}).get('gateway', {}) }}"
+tempo_metrics_generator_resources: "{{ (observability_resources | default({})).get('tempo', {}).get('metrics_generator', {}) }}"

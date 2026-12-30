@@ -1,0 +1,42 @@
+---
+# ============================================================
+# roles/k8s/observability_common/tasks/uninstall.yml
+# Remove the MinIO Secret and optional CA ConfigMap (idempotent)
+# ============================================================
+
+- name: Delete MinIO credentials Secret
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ observability_namespace }}"
+    name: "{{ observability_minio_secret_name }}"
+    state: absent
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  tags: [uninstall]
+
+- name: Delete optional internal CA ConfigMap
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: ConfigMap
+    namespace: "{{ observability_namespace }}"
+    name: "{{ observability_minio_ca_configmap_name | default('observability-minio-ca') }}"
+    state: absent
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  when: (observability_minio_ca_cert | default('') | length) > 0
+  tags: [uninstall]
+
+# The namespace is shared by Loki, Tempo, Prometheus and Alloy; deleting it is
+# therefore opt-in only
+- name: Delete observability namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ observability_namespace }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  when: observability_common_uninstall_delete_namespace | bool
+  tags: [uninstall]

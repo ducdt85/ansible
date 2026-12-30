@@ -1,0 +1,24 @@
+---
+# ============================================================
+# roles/k8s/observability_common/defaults/main.yml
+# Default variables for shared observability prerequisites
+# Role-scoped variables use the observability_common_ prefix.
+# Shared stack variables (observability_*) are defined in
+# inventories/<env>/group_vars/k8s_cluster/observability.yml
+# ============================================================
+
+# Master switch to enable/disable the role
+observability_common_enabled: true
+
+# Desired state: 'present' (create resources) or 'absent' (remove them)
+observability_common_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# The monitoring namespace is shared by all observability components,
+# so it is kept by default when only this role is uninstalled
+observability_common_uninstall_delete_namespace: false
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+observability_common_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+observability_common_kube_context: ""

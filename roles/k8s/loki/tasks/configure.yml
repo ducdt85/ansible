@@ -1,0 +1,69 @@
+---
+# ============================================================
+# roles/k8s/loki/tasks/configure.yml
+# Wait for Loki SimpleScalable workloads to become ready
+# ============================================================
+
+- name: Wait for Loki write StatefulSet to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ loki_release_name }}-write"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_write_status
+  until: >
+    loki_write_status.resources | length > 0 and
+    (loki_write_status.resources[0].status.readyReplicas | default(0)) >= (loki_write_replicas | int)
+  retries: "{{ loki_wait_retries }}"
+  delay: "{{ loki_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Loki read Deployment to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ loki_release_name }}-read"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_read_status
+  until: >
+    loki_read_status.resources | length > 0 and
+    (loki_read_status.resources[0].status.availableReplicas | default(0)) >= (loki_read_replicas | int)
+  retries: "{{ loki_wait_retries }}"
+  delay: "{{ loki_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Loki backend StatefulSet to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: StatefulSet
+    name: "{{ loki_release_name }}-backend"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_backend_status
+  until: >
+    loki_backend_status.resources | length > 0 and
+    (loki_backend_status.resources[0].status.readyReplicas | default(0)) >= (loki_backend_replicas | int)
+  retries: "{{ loki_wait_retries }}"
+  delay: "{{ loki_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for Loki gateway Deployment to become ready
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ loki_release_name }}-gateway"
+    namespace: "{{ loki_namespace }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_gateway_status
+  until: >
+    loki_gateway_status.resources | length > 0 and
+    (loki_gateway_status.resources[0].status.availableReplicas | default(0)) >= (loki_gateway_replicas | int)
+  retries: "{{ loki_wait_retries }}"
+  delay: "{{ loki_wait_delay }}"
+  tags: [configure]

@@ -1,0 +1,143 @@
+# ============================================================
+# Helm values for grafana/loki (SimpleScalable mode)
+# Rendered by Ansible from roles/k8s/loki/templates/values.yml.j2
+# ============================================================
+
+deploymentMode: SimpleScalable
+
+# SimpleScalable is used; disable the single-binary and standalone targets
+singleBinary:
+  replicas: 0
+ingester:
+  replicas: 0
+querier:
+  replicas: 0
+queryFrontend:
+  replicas: 0
+queryScheduler:
+  replicas: 0
+distributor:
+  replicas: 0
+compactor:
+  replicas: 0
+indexGateway:
+  replicas: 0
+bloomCompactor:
+  replicas: 0
+bloomGateway:
+  replicas: 0
+ruler:
+  replicas: 0
+
+# Inject MinIO credentials from the Secret created by observability_common;
+# -config.expand-env=true resolves ${MINIO_*} placeholders in loki config
+global:
+  extraArgs:
+    - "-config.expand-env=true"
+  extraEnv:
+    - name: MINIO_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: {{ loki_minio_secret_name | to_json }}
+          key: access_key_id
+    - name: MINIO_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: {{ loki_minio_secret_name | to_json }}
+          key: secret_access_key
+
+# Base Loki configuration: TSDB v13 schema on external MinIO S3 backend
+loki:
+  auth_enabled: false
+  analytics:
+    reporting_enabled: false
+  commonConfig:
+    path_prefix: /var/loki
+    replication_factor: {{ loki_replication_factor | int }}
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  storage:
+    type: s3
+    bucketNames:
+      chunks: {{ loki_chunks_bucket | to_json }}
+      ruler: {{ loki_ruler_bucket | to_json }}
+      admin: {{ loki_admin_bucket | to_json }}
+    s3:
+      endpoint: {{ loki_minio_endpoint | to_json }}
+      region: {{ loki_minio_region | to_json }}
+      accessKeyId: "${MINIO_ACCESS_KEY_ID}"
+      secretAccessKey: "${MINIO_SECRET_ACCESS_KEY}"
+      s3ForcePathStyle: true
+      insecure: {{ (loki_minio_insecure | bool) | lower }}
+  limits_config:
+    ingestion_rate_mb: {{ loki_ingestion_rate_mb | int }}
+    ingestion_burst_size_mb: {{ loki_ingestion_burst_size_mb | int }}
+    retention_period: {{ loki_retention_period | to_json }}
+    reject_old_samples: true
+    reject_old_samples_max_age: 168h
+    max_cache_freshness_per_query: 10m
+    split_queries_by_interval: 15m
+    query_timeout: 300s
+  compactor:
+    working_directory: /var/loki/compactor
+    compaction_interval: 10m
+    retention_enabled: true
+    retention_delete_delay: 2h
+    retention_delete_worker_count: 150
+    delete_request_store: s3
+
+# Write path: 2 replicas with a 30Gi WAL PVC each
+write:
+  replicas: {{ loki_write_replicas | int }}
+  persistence:
+    volumeClaimsEnabled: true
+    size: {{ loki_write_wal_size | to_json }}
+{% if loki_storage_class | length > 0 %}
+    storageClass: {{ loki_storage_class | to_json }}
+{% endif %}
+  resources: {{ loki_write_resources | to_json }}
+
+# Read path: 2 stateless replicas
+read:
+  replicas: {{ loki_read_replicas | int }}
+  resources: {{ loki_read_resources | to_json }}
+
+# Backend (compactor, ruler, index gateway): 2 replicas with a 15Gi PVC each
+backend:
+  replicas: {{ loki_backend_replicas | int }}
+  persistence:
+    volumeClaimsEnabled: true
+    size: {{ loki_backend_size | to_json }}
+{% if loki_storage_class | length > 0 %}
+    storageClass: {{ loki_storage_class | to_json }}
+{% endif %}
+  resources: {{ loki_backend_resources | to_json }}
+
+# Nginx gateway fronting write/read paths: 2 replicas
+gateway:
+  enabled: true
+  replicas: {{ loki_gateway_replicas | int }}
+  resources: {{ loki_gateway_resources | to_json }}
+
+# Memcached caches tuned for 15GB/day ingestion
+chunksCache:
+  enabled: true
+  allocatedMemory: {{ loki_chunks_cache_memory | int }}
+resultsCache:
+  enabled: true
+  allocatedMemory: {{ loki_results_cache_memory | int }}
+
+# External MinIO is used, so the bundled MinIO and test resources stay off
+minio:
+  enabled: false
+test:
+  enabled: false
+lokiCanary:
+  enabled: false

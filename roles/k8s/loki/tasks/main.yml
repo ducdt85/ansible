@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/loki/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for Loki
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [loki, preflight, always]
+
+- name: Install Loki Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - loki_enabled | bool
+    - loki_state == 'present'
+  tags: [loki, install]
+
+- name: Wait for Loki SimpleScalable workloads
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - loki_enabled | bool
+    - loki_state == 'present'
+  tags: [loki, configure]
+
+- name: Verify Loki resources
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - loki_enabled | bool
+    - loki_state == 'present'
+  tags: [loki, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall Loki
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - loki_enabled | bool
+    - loki_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [loki, uninstall]

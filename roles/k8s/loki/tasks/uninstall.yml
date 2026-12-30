@@ -1,0 +1,64 @@
+---
+# ============================================================
+# roles/k8s/loki/tasks/uninstall.yml
+# Remove the Helm release and leftover release secrets (idempotent)
+# ============================================================
+
+- name: Uninstall Loki Helm release via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ loki_release_name }}"
+    helm_base_namespace: "{{ loki_namespace }}"
+    helm_base_state: "absent"
+    helm_base_kubeconfig: "{{ loki_kubeconfig }}"
+    helm_base_context: "{{ loki_kube_context }}"
+    helm_base_wait: "{{ loki_wait }}"
+    helm_base_wait_timeout: "{{ loki_wait_timeout }}"
+    helm_base_disable_hook: "{{ loki_uninstall_disable_hook }}"
+  tags: [uninstall]
+
+# kubernetes.core.helm skips releases stuck in 'uninstalling'; purge leftover
+# release secrets so the next install starts clean
+- name: Read leftover Loki Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ loki_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ loki_release_name }}"
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  register: loki_helm_secrets
+  failed_when: false
+  tags: [uninstall]
+
+- name: Delete leftover Loki Helm release secrets
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ loki_namespace }}"
+    name: "{{ item.metadata.name }}"
+    state: absent
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  loop: "{{ loki_helm_secrets.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when: loki_helm_secrets.resources | default([]) | length > 0
+  tags: [uninstall]
+
+# The grafana/loki chart does not install CRDs and the monitoring namespace is
+# shared with the rest of the observability stack (PVCs are intentionally kept)
+- name: Delete Loki namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ loki_namespace }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ loki_kubeconfig if loki_kubeconfig | length > 0 else omit }}"
+    context: "{{ loki_kube_context if loki_kube_context | length > 0 else omit }}"
+  when: loki_uninstall_delete_namespace | bool
+  tags: [uninstall]

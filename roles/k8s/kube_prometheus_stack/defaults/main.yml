@@ -1,0 +1,87 @@
+---
+# ============================================================
+# roles/k8s/kube_prometheus_stack/defaults/main.yml
+# Default variables for kube-prometheus-stack (prefix: kube_prometheus_stack_)
+# ============================================================
+
+# Master switch to enable/disable the role
+kube_prometheus_stack_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+kube_prometheus_stack_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Prometheus Operator CRDs are shared cluster-wide resources
+kube_prometheus_stack_uninstall_delete_crds: false
+# The monitoring namespace is shared with Loki, Tempo and Alloy
+kube_prometheus_stack_uninstall_delete_namespace: false
+# Skip chart pre-delete hook Jobs; the role cleans up itself
+kube_prometheus_stack_uninstall_disable_hook: true
+
+# --- Release identity ----------------------------------------
+kube_prometheus_stack_release_name: "kube-prometheus-stack"
+kube_prometheus_stack_namespace: "{{ observability_namespace | default('monitoring') }}"
+
+# --- Helm chart repository & pinned version ------------------
+kube_prometheus_stack_chart_repo_name: "prometheus-community"
+kube_prometheus_stack_chart_repo_url: "https://prometheus-community.github.io/helm-charts"
+kube_prometheus_stack_chart_ref: "prometheus-community/kube-prometheus-stack"
+kube_prometheus_stack_chart_version: >-
+  {{ (observability_chart_versions | default({})).get('kube_prometheus_stack', '88.3.0') }}
+
+# Inline Helm values merged on top of the rendered values template
+kube_prometheus_stack_values: {}
+
+# --- Kubernetes connection -----------------------------------
+kube_prometheus_stack_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+kube_prometheus_stack_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+kube_prometheus_stack_atomic: true
+kube_prometheus_stack_wait: true
+kube_prometheus_stack_wait_timeout: "20m0s"
+
+# --- Readiness waits (Prometheus / Grafana workloads) --------
+kube_prometheus_stack_wait_retries: 60
+kube_prometheus_stack_wait_delay: 10
+
+# --- Prometheus ----------------------------------------------
+kube_prometheus_stack_prometheus_retention: "15d"
+kube_prometheus_stack_prometheus_storage_size: "50Gi"
+# Optional storage class for the Prometheus PVC (empty = cluster default)
+kube_prometheus_stack_prometheus_storage_class: ""
+# External MinIO cluster metrics scrape configuration
+kube_prometheus_stack_minio_metrics_path: "/minio/v2/metrics/cluster"
+kube_prometheus_stack_minio_scrape_target: >-
+  {{ (observability_minio_endpoint | default('')) | regex_replace('^https?://', '')
+     | regex_replace('/.*$', '') }}
+kube_prometheus_stack_minio_scrape_scheme: >-
+  {{ 'https' if (observability_minio_endpoint | default('')) is match('^https://') else 'http' }}
+
+# --- Grafana -------------------------------------------------
+kube_prometheus_stack_grafana_storage_size: "10Gi"
+# Optional storage class for the Grafana PVC (empty = cluster default)
+kube_prometheus_stack_grafana_storage_class: ""
+kube_prometheus_stack_grafana_admin_user: "admin"
+kube_prometheus_stack_grafana_admin_password: >-
+  {{ observability_grafana_admin_password | default('') }}
+# Internal datasource URLs for Loki and Tempo gateways
+kube_prometheus_stack_loki_datasource_url: >-
+  {{ observability_loki_gateway_url | default('http://loki-gateway.monitoring.svc.cluster.local') }}
+kube_prometheus_stack_tempo_datasource_url: >-
+  {{ observability_tempo_gateway_url | default('http://tempo-distributed-gateway.monitoring.svc.cluster.local') }}
+
+# --- Expected workload names ---------------------------------
+kube_prometheus_stack_prometheus_cr_name: "{{ kube_prometheus_stack_release_name }}-prometheus"
+kube_prometheus_stack_prometheus_statefulset_name: "prometheus-{{ kube_prometheus_stack_release_name }}-prometheus"
+kube_prometheus_stack_grafana_deployment_name: "{{ kube_prometheus_stack_release_name }}-grafana"
+
+# --- Resource limits (from observability_resources mapping) --
+kube_prometheus_stack_prometheus_resources: >-
+  {{ (observability_resources | default({})).get('prometheus', {}).get('prometheus', {}) }}
+kube_prometheus_stack_grafana_resources: >-
+  {{ (observability_resources | default({})).get('prometheus', {}).get('grafana', {}) }}
+kube_prometheus_stack_alertmanager_resources: >-
+  {{ (observability_resources | default({})).get('prometheus', {}).get('alertmanager', {}) }}
+kube_prometheus_stack_prometheus_operator_resources: >-
+  {{ (observability_resources | default({})).get('prometheus', {}).get('prometheus_operator', {}) }}

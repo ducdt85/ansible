@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/kube_prometheus_stack/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for kube-prometheus-stack
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [kube_prometheus_stack, preflight, always]
+
+- name: Install kube-prometheus-stack Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - kube_prometheus_stack_enabled | bool
+    - kube_prometheus_stack_state == 'present'
+  tags: [kube_prometheus_stack, install]
+
+- name: Wait for Prometheus and Grafana workloads
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - kube_prometheus_stack_enabled | bool
+    - kube_prometheus_stack_state == 'present'
+  tags: [kube_prometheus_stack, configure]
+
+- name: Verify kube-prometheus-stack resources
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - kube_prometheus_stack_enabled | bool
+    - kube_prometheus_stack_state == 'present'
+  tags: [kube_prometheus_stack, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall kube-prometheus-stack
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - kube_prometheus_stack_enabled | bool
+    - kube_prometheus_stack_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [kube_prometheus_stack, uninstall]

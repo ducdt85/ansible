@@ -1,0 +1,32 @@
+---
+# ============================================================
+# roles/k8s/observability_common/tasks/configure.yml
+# Create namespace, MinIO credentials Secret and optional CA ConfigMap
+# ============================================================
+
+- name: Apply observability namespace
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/namespace.yml.j2"
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  tags: [configure, namespace]
+
+# Secret values come from Ansible Vault; suppress module output entirely
+- name: Apply MinIO credentials Secret
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/secret.yml.j2"
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  no_log: true
+  tags: [configure, secret]
+
+- name: Apply optional internal CA ConfigMap
+  kubernetes.core.k8s:
+    state: present
+    template: "{{ role_path }}/templates/configmap.yml.j2"
+    kubeconfig: "{{ observability_common_kubeconfig if observability_common_kubeconfig | length > 0 else omit }}"
+    context: "{{ observability_common_kube_context if observability_common_kube_context | length > 0 else omit }}"
+  when: (observability_minio_ca_cert | default('') | length) > 0
+  tags: [configure, ca]
