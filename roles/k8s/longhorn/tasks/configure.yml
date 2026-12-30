@@ -21,6 +21,7 @@
       == (longhorn_manager_status.resources[0].status.desiredNumberScheduled | default(0))
   retries: "{{ longhorn_controller_wait_retries }}"
   delay: "{{ longhorn_controller_wait_delay }}"
+  when: longhorn_recurring_jobs | length > 0
   tags: [configure]
 
 # The driver deployer creates the CSI DaemonSet and provisioner components;
@@ -40,6 +41,7 @@
       == (longhorn_driver_status.resources[0].status.replicas | default(0))
   retries: "{{ longhorn_controller_wait_retries }}"
   delay: "{{ longhorn_controller_wait_delay }}"
+  when: longhorn_recurring_jobs | length > 0
   tags: [configure]
 
 # The admission webhook must be serving before CRs are applied, otherwise
@@ -57,6 +59,7 @@
     (longhorn_webhook_endpoints.resources[0].subsets | default([])) | length > 0
   retries: "{{ longhorn_controller_wait_retries }}"
   delay: "{{ longhorn_controller_wait_delay }}"
+  when: longhorn_recurring_jobs | length > 0
   tags: [configure]
 
 # Render and apply one RecurringJob per configured item (idempotent)
@@ -72,4 +75,37 @@
   loop_control:
     label: "{{ item.name }}"
   when: longhorn_recurring_jobs | length > 0
+  tags: [configure, recurring_jobs]
+
+# Remove RecurringJobs previously managed by Ansible but no longer listed,
+# so repeated runs converge to the desired list
+- name: Read Ansible-managed Longhorn RecurringJobs
+  kubernetes.core.k8s_info:
+    api_version: longhorn.io/v1beta2
+    kind: RecurringJob
+    namespace: "{{ longhorn_namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/managed-by=ansible"
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  register: longhorn_existing_jobs
+  when: longhorn_recurring_jobs is defined
+  tags: [configure, recurring_jobs]
+
+- name: Delete obsolete Ansible-managed Longhorn RecurringJobs
+  kubernetes.core.k8s:
+    api_version: longhorn.io/v1beta2
+    kind: RecurringJob
+    namespace: "{{ longhorn_namespace }}"
+    name: "{{ item }}"
+    state: absent
+    kubeconfig: "{{ longhorn_kubeconfig if longhorn_kubeconfig | length > 0 else omit }}"
+    context: "{{ longhorn_kube_context if longhorn_kube_context | length > 0 else omit }}"
+  loop: >-
+    {{ longhorn_existing_jobs.resources | default([])
+       | map(attribute='metadata.name') | list
+       | difference(longhorn_recurring_jobs | map(attribute='name') | list) }}
+  when:
+    - longhorn_recurring_jobs is defined
+    - longhorn_existing_jobs.resources | default([]) | length > 0
   tags: [configure, recurring_jobs]
