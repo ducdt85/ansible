@@ -1,11 +1,11 @@
 ---
 # ============================================================
 # roles/k8s/<app_name>/tasks/configure.yml
-# Wait for controller/webhook readiness, then apply custom resources
+# Wait for controller/webhook readiness, then apply/prune custom resources
 # ============================================================
 
-# The controller must be fully available before custom resources are applied;
-# otherwise CR creation can fail (e.g. webhook timeout).
+# Wait for the actual controller workload kind (Deployment here; use StatefulSet
+# readyReplicas or DaemonSet numberReady == desiredNumberScheduled if applicable).
 - name: Wait for <app_name>-controller Deployment to become ready
   kubernetes.core.k8s_info:
     kind: Deployment
@@ -21,9 +21,10 @@
       == (<app_name>_controller_status.resources[0].status.replicas | default(0))
   retries: "{{ <app_name>_controller_wait_retries }}"
   delay: "{{ <app_name>_controller_wait_delay }}"
-  tags: [<app_name>_configure]
+  when: <app_name>_resources | length > 0
+  tags: [configure]
 
-# Optional but recommended when the chart exposes a validating/mutating webhook
+# Required when the chart ships a validating/mutating webhook
 - name: Wait for <App> webhook service endpoints
   kubernetes.core.k8s_info:
     kind: Endpoints
@@ -37,7 +38,8 @@
     (<app_name>_webhook_endpoints.resources[0].subsets | default([])) | length > 0
   retries: "{{ <app_name>_controller_wait_retries }}"
   delay: "{{ <app_name>_controller_wait_delay }}"
-  tags: [<app_name>_configure]
+  when: <app_name>_resources | length > 0
+  tags: [configure]
 
 # Render and apply one resource per configured item (idempotent)
 - name: Apply <App> custom resources
@@ -51,4 +53,34 @@
   loop: "{{ <app_name>_resources }}"
   loop_control:
     label: "{{ item.name }}"
-  tags: [<app_name>_configure]
+  when: <app_name>_resources | length > 0
+  tags: [configure]
+
+# Remove previously managed resources no longer listed (converge on rerun)
+- name: Read Ansible-managed <App> resources
+  kubernetes.core.k8s_info:
+    api_version: <group>/<version>
+    kind: <Kind>
+    namespace: "{{ <app_name>_namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/managed-by=ansible"
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  register: <app_name>_existing_resources
+  tags: [configure]
+
+- name: Delete obsolete Ansible-managed <App> resources
+  kubernetes.core.k8s:
+    api_version: <group>/<version>
+    kind: <Kind>
+    namespace: "{{ <app_name>_namespace }}"
+    name: "{{ item }}"
+    state: absent
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  loop: >-
+    {{ <app_name>_existing_resources.resources | default([])
+       | map(attribute='metadata.name') | list
+       | difference(<app_name>_resources | map(attribute='name') | list) }}
+  when: <app_name>_existing_resources.resources | default([]) | length > 0
+  tags: [configure]

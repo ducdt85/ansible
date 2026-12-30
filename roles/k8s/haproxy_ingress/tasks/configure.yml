@@ -1,7 +1,7 @@
 ---
 # ============================================================
 # roles/k8s/haproxy_ingress/tasks/configure.yml
-# Wait for controller readiness, then apply extra ConfigMaps
+# Wait for controller readiness, then apply/prune extra ConfigMaps
 # ============================================================
 
 # The controller Deployment must be fully available before applying resources
@@ -20,7 +20,8 @@
       == (haproxy_ingress_controller_status.resources[0].status.replicas | default(0))
   retries: "{{ haproxy_ingress_controller_wait_retries }}"
   delay: "{{ haproxy_ingress_controller_wait_delay }}"
-  tags: [haproxy_ingress_configure]
+  when: haproxy_ingress_extra_config_maps | length > 0
+  tags: [configure]
 
 # Controller Service must have at least one ready endpoint to route traffic
 - name: Wait for HAProxy Ingress controller service endpoints
@@ -36,7 +37,8 @@
     (haproxy_ingress_service_endpoints.resources[0].subsets | default([])) | length > 0
   retries: "{{ haproxy_ingress_controller_wait_retries }}"
   delay: "{{ haproxy_ingress_controller_wait_delay }}"
-  tags: [haproxy_ingress_configure]
+  when: haproxy_ingress_extra_config_maps | length > 0
+  tags: [configure]
 
 # Render and apply one ConfigMap per configured item (idempotent)
 - name: Apply HAProxy Ingress extra ConfigMaps
@@ -51,4 +53,34 @@
   loop_control:
     label: "{{ item.name }}"
   when: haproxy_ingress_extra_config_maps | length > 0
-  tags: [haproxy_ingress_configure, haproxy_ingress_configmaps]
+  tags: [configure, configmaps]
+
+# Remove previously managed ConfigMaps no longer listed (converge on rerun)
+- name: Read Ansible-managed HAProxy Ingress ConfigMaps
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: ConfigMap
+    namespace: "{{ haproxy_ingress_namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/name=haproxy-ingress"
+      - "app.kubernetes.io/managed-by=ansible"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_existing_configmaps
+  tags: [configure, configmaps]
+
+- name: Delete obsolete Ansible-managed HAProxy Ingress ConfigMaps
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: ConfigMap
+    namespace: "{{ haproxy_ingress_namespace }}"
+    name: "{{ item }}"
+    state: absent
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  loop: >-
+    {{ haproxy_ingress_existing_configmaps.resources | default([])
+       | map(attribute='metadata.name') | list
+       | difference(haproxy_ingress_extra_config_maps | map(attribute='name') | list) }}
+  when: haproxy_ingress_existing_configmaps.resources | default([]) | length > 0
+  tags: [configure, configmaps]

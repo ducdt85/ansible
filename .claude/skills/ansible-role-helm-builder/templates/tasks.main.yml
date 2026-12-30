@@ -1,24 +1,38 @@
 ---
 # ============================================================
 # roles/k8s/<app_name>/tasks/main.yml
-# Orchestrates preflight checks, installation, configuration and verification
+# Orchestrates preflight, install, configure, verify and uninstall
 # ============================================================
 
 - name: Run preflight validation for <App>
   ansible.builtin.import_tasks: preflight.yml
-  tags: [<app_name>, <app_name>_preflight, always]
+  tags: [<app_name>, preflight, always]
 
 - name: Install <App> Helm chart
   ansible.builtin.import_tasks: install.yml
-  when: <app_name>_enabled | bool
-  tags: [<app_name>, <app_name>_install]
+  when:
+    - <app_name>_enabled | bool
+    - <app_name>_state == 'present'
+  tags: [<app_name>, install]
 
 - name: Configure <App> resources
   ansible.builtin.import_tasks: configure.yml
-  when: <app_name>_enabled | bool
-  tags: [<app_name>, <app_name>_configure]
+  when:
+    - <app_name>_enabled | bool
+    - <app_name>_state == 'present'
+  tags: [<app_name>, configure]
 
 - name: Verify <App> resources
   ansible.builtin.import_tasks: verify.yml
-  when: <app_name>_enabled | bool
-  tags: [<app_name>, <app_name>_verify]
+  when:
+    - <app_name>_enabled | bool
+    - <app_name>_state == 'present'
+  tags: [<app_name>, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall <App>
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - <app_name>_enabled | bool
+    - <app_name>_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [<app_name>, uninstall]

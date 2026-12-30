@@ -1,6 +1,6 @@
 ---
 # ============================================================
-# playbooks/<app_name>.yml
+# playbooks/k8s/<app_name>.yml
 # Deploy and configure <App> on an existing Kubernetes cluster.
 # Execution host must have Helm CLI and kubeconfig access.
 # ============================================================

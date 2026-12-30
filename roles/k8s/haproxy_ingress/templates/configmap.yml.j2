@@ -6,13 +6,13 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ haproxy_ingress_config_map.name }}
-  namespace: {{ haproxy_ingress_namespace }}
+  name: {{ haproxy_ingress_config_map.name | to_json }}
+  namespace: {{ haproxy_ingress_namespace | to_json }}
   labels:
     app.kubernetes.io/name: haproxy-ingress
     app.kubernetes.io/managed-by: ansible
 data:
   # User-supplied key/value entries (e.g. HAProxy snippets or error pages)
 {% for key, value in haproxy_ingress_config_map.data.items() %}
-  {{ key }}: {{ value | string | to_json }}
+  {{ key | to_json }}: {{ value | string | to_json }}
 {% endfor %}

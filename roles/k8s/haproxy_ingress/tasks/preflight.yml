@@ -7,6 +7,7 @@
 - name: Assert HAProxy Ingress Controller configuration is valid
   ansible.builtin.assert:
     that:
+      - haproxy_ingress_state in ['present', 'absent']
       - haproxy_ingress_chart_version | length > 0
       - haproxy_ingress_namespace | length > 0
       - haproxy_ingress_release_name | length > 0
@@ -15,10 +16,10 @@
       - haproxy_ingress_extra_config_maps is sequence
     fail_msg: >
       Invalid HAProxy Ingress Controller configuration. Ensure chart version,
-      namespace, release name, fullname and ingress class are set, and
+      state, namespace, release name, fullname and ingress class are set, and
       'haproxy_ingress_extra_config_maps' is a list.
     quiet: true
-  tags: [haproxy_ingress_preflight]
+  tags: [preflight]
 
 # Every extra ConfigMap must have a name and a non-empty data mapping
 - name: Assert every HAProxy Ingress extra ConfigMap definition is well-formed
@@ -26,6 +27,7 @@
     that:
       - item is mapping
       - item.name is defined
+      - item.name is string
       - item.name | length > 0
       - item.data is defined
       - item.data is mapping
@@ -37,7 +39,7 @@
   loop: "{{ haproxy_ingress_extra_config_maps }}"
   loop_control:
     label: "{{ item.name | default('unnamed') }}"
-  tags: [haproxy_ingress_preflight]
+  tags: [preflight]
 
 # ConfigMap names are Kubernetes resource names, so duplicates are rejected early
 - name: Assert HAProxy Ingress extra ConfigMap names are unique
@@ -47,4 +49,4 @@
         haproxy_ingress_extra_config_maps | map(attribute='name') | unique | list | length
     fail_msg: "Duplicate names detected in 'haproxy_ingress_extra_config_maps'."
     quiet: true
-  tags: [haproxy_ingress_preflight]
+  tags: [preflight]

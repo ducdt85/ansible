@@ -6,19 +6,19 @@
 apiVersion: <group>/<version>
 kind: <Kind>
 metadata:
-  name: {{ <app_name>_resource.name }}
-  namespace: {{ <app_name>_namespace }}
+  name: {{ <app_name>_resource.name | to_json }}
+  namespace: {{ <app_name>_namespace | to_json }}
   labels:
     app.kubernetes.io/name: <app_name>
     app.kubernetes.io/managed-by: ansible
 spec:
-  # Required fields with English comments explaining each option
-  field: "{{ <app_name>_resource.field | default('value') }}"
-  # Render booleans as lowercase YAML booleans
+  # Identity field required by CRD/webhook (keep in sync with metadata.name if needed)
+  name: {{ <app_name>_resource.name | to_json }}
+  # Strings rendered via to_json for safe quoting/escaping
+  field: {{ <app_name>_resource.field | default('value') | to_json }}
+  # Booleans rendered as lowercase YAML booleans
   enabled: {{ (<app_name>_resource.enabled | default(true) | bool) | lower }}
-{% if <app_name>_resource.items is defined and <app_name>_resource.items | length > 0 %}
-  items:
-{% for entry in <app_name>_resource.items %}
-    - "{{ entry }}"
-{% endfor %}
-{% endif %}
+  # Collections always rendered (webhooks may reject nil maps/lists)
+  items: {{ (<app_name>_resource.items | default([])) | to_json }}
+  labels_map: {{ (<app_name>_resource.labels | default({})) | to_json }}
+  parameters: {{ (<app_name>_resource.parameters | default({})) | to_json }}

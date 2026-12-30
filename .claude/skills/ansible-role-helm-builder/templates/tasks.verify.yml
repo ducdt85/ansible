@@ -12,14 +12,17 @@
     kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
     context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
   register: <app_name>_resources_result
-  tags: [<app_name>_verify]
+  when: <app_name>_resources | length > 0
+  tags: [verify]
 
 # Collect names first to avoid YAML/Jinja precedence issues in assert expressions
 - name: Collect existing <App> resource names
   ansible.builtin.set_fact:
     <app_name>_existing_names: >-
-      {{ <app_name>_resources_result.resources | map(attribute='metadata.name') | list }}
-  tags: [<app_name>_verify]
+      {{ <app_name>_resources_result.resources | default([])
+         | map(attribute='metadata.name') | list }}
+  when: <app_name>_resources | length > 0
+  tags: [verify]
 
 - name: Assert all configured <App> resources exist
   ansible.builtin.assert:
@@ -29,4 +32,5 @@
       One or more <App> resources were not found in namespace
       '{{ <app_name>_namespace }}'.
     quiet: true
-  tags: [<app_name>_verify]
+  when: <app_name>_resources | length > 0
+  tags: [verify]

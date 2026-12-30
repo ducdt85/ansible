@@ -1,8 +1,48 @@
 ---
 # ============================================================
 # roles/k8s/<app_name>/tasks/install.yml
-# Delegate Helm repository + chart installation to base/helm
+# Detect stale Helm releases, then delegate chart install to base/helm
 # ============================================================
+
+# Failed/uninstalling releases block `helm upgrade -i` with a cryptic
+# "has no deployed releases" error; fail fast with an actionable message.
+- name: Read existing <App> Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ <app_name>_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ <app_name>_release_name }}"
+    kubeconfig: "{{ <app_name>_kubeconfig if <app_name>_kubeconfig | length > 0 else omit }}"
+    context: "{{ <app_name>_kube_context if <app_name>_kube_context | length > 0 else omit }}"
+  register: <app_name>_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Determine current <App> Helm release status
+  ansible.builtin.set_fact:
+    <app_name>_release_status: >-
+      {%- set secrets = <app_name>_release_secrets.resources | default([]) -%}
+      {%- if secrets | length == 0 -%}
+      absent
+      {%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max -%}
+      {{ secrets | selectattr('metadata.labels.version', 'equalto', latest | string)
+         | map(attribute='metadata.labels.status') | list | first }}
+      {%- endif -%}
+  tags: [install]
+
+- name: Assert <App> Helm release is not stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - <app_name>_release_status not in ['failed', 'uninstalling']
+    fail_msg: >-
+      Helm release '{{ <app_name>_release_name }}' is stuck in stale state
+      '{{ <app_name>_release_status }}'. Run the role with '--tags uninstall'
+      to clean it up, then run the playbook again.
+    quiet: true
+  tags: [install]
 
 - name: Deploy <App> Helm chart via helm_base
   ansible.builtin.include_role:
@@ -22,4 +62,4 @@
     helm_base_atomic: "{{ <app_name>_atomic }}"
     helm_base_wait: "{{ <app_name>_wait }}"
     helm_base_wait_timeout: "{{ <app_name>_wait_timeout }}"
-  tags: [<app_name>_install]
+  tags: [install]

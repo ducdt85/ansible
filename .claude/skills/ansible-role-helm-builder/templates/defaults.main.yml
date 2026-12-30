@@ -7,6 +7,17 @@
 # Master switch for the role
 <app_name>_enabled: true
 
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+<app_name>_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Delete chart CRDs (also clears CRs stuck with finalizers)
+<app_name>_uninstall_delete_crds: true
+# Delete the application namespace left behind by the chart
+<app_name>_uninstall_delete_namespace: true
+# Skip chart pre-delete hook Jobs; the role cleans CRDs/namespace itself
+<app_name>_uninstall_disable_hook: true
+
 # --- Release identity ----------------------------------------
 <app_name>_release_name: "<app_name>"
 <app_name>_namespace: "<app_name>-system"  # e.g. ingress-nginx, cert-manager

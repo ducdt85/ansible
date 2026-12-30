@@ -8,6 +8,17 @@
 # Master switch to enable/disable the role (useful for inventory toggles)
 haproxy_ingress_enabled: true
 
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+haproxy_ingress_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# This chart ships no CRDs; kept for interface parity with other k8s roles
+haproxy_ingress_uninstall_delete_crds: false
+# Delete the namespace left behind after Helm uninstall
+haproxy_ingress_uninstall_delete_namespace: true
+# Skip chart pre-delete hook Jobs; the role cleans up the namespace itself
+haproxy_ingress_uninstall_disable_hook: true
+
 # --- Release identity ----------------------------------------
 # Helm release name and target namespace for controller components
 haproxy_ingress_release_name: "haproxy-ingress"

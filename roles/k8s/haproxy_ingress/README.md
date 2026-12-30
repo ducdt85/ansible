@@ -34,7 +34,11 @@ All variables are prefixed with `haproxy_ingress_` and defined in `defaults/main
 
 | Variable | Default | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `haproxy_ingress_enabled` | `true` | No | Master switch to run install/configure/verify tasks. |
+| `haproxy_ingress_enabled` | `true` | No | Master switch to run install/configure/verify/uninstall tasks. |
+| `haproxy_ingress_state` | `"present"` | No | Desired state: `present` (install/configure/verify) or `absent` (uninstall). |
+| `haproxy_ingress_uninstall_delete_crds` | `false` | No | Chart ships no CRDs; kept for interface parity. |
+| `haproxy_ingress_uninstall_delete_namespace` | `true` | No | On uninstall, delete the namespace. |
+| `haproxy_ingress_uninstall_disable_hook` | `true` | No | Skip chart pre-delete hook Jobs during Helm uninstall. |
 | `haproxy_ingress_release_name` | `"haproxy-ingress"` | No | Helm release name. |
 | `haproxy_ingress_namespace` | `"haproxy-controller"` | No | Namespace for controller components and ConfigMaps. |
 | `haproxy_ingress_fullname` | `"haproxy-ingress"` | No | Resource name prefix (Deployment/Service) set via chart `fullnameOverride`. |
@@ -69,6 +73,15 @@ haproxy_ingress_values:
 
 > If you override `haproxy_ingress_values`, keep `fullnameOverride` consistent
 > with `haproxy_ingress_fullname` so readiness checks target the right resources.
+
+### Tags
+
+- `haproxy_ingress` – all role tasks
+- `preflight` – input validation (also runs with `always`)
+- `install` – Helm chart install/upgrade
+- `configure` – readiness waits and `ConfigMap` management (`configmaps` for ConfigMaps only)
+- `verify` – post-install assertions
+- `uninstall` – remove Helm release, release secrets and namespace
 
 ### `haproxy_ingress_extra_config_maps` item schema
 
@@ -122,14 +135,23 @@ ansible-playbook -i inventories/staging/hosts playbooks/k8s/haproxy_ingress.yml 
   --vault-password-file .vault_pass
 ```
 
+Uninstall (either form):
+
+```bash
+ansible-playbook -i inventories/staging/hosts playbooks/k8s/haproxy_ingress.yml --tags uninstall
+# or
+ansible-playbook -i inventories/staging/hosts playbooks/k8s/haproxy_ingress.yml -e "haproxy_ingress_state=absent"
+```
+
 ---
 
 ## What the role does
 
-1. **Preflight** – validates chart version, namespace, release name, fullname, ingress class and `haproxy_ingress_extra_config_maps`.
-2. **Install** – calls `helm_base` to add the HAProxy Technologies repository and install/upgrade the pinned chart.
-3. **Configure** – waits for the controller Deployment and Service endpoints, then applies one `ConfigMap` per configured item.
+1. **Preflight** – validates state, chart version, namespace, release name, fullname, ingress class and `haproxy_ingress_extra_config_maps`.
+2. **Install** – detects stale Helm releases (`failed`/`uninstalling`), then calls `helm_base` to add the HAProxy Technologies repository and install/upgrade the pinned chart.
+3. **Configure** – waits for the controller Deployment and Service endpoints, applies one `ConfigMap` per configured item, and removes obsolete Ansible-managed ConfigMaps.
 4. **Verify** – asserts the controller Deployment is ready, the Service and IngressClass exist, and optional ConfigMaps were created.
+5. **Uninstall** (`haproxy_ingress_state=absent` or `--tags uninstall`) – uninstalls the Helm release via `helm_base` (hooks disabled by default), purges leftover release secrets and deletes the namespace.
 
 ---
 

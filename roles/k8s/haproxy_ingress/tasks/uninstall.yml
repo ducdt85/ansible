@@ -1,0 +1,63 @@
+---
+# ============================================================
+# roles/k8s/haproxy_ingress/tasks/uninstall.yml
+# Remove Helm release, release secrets and namespace (idempotent)
+# ============================================================
+
+- name: Uninstall HAProxy Ingress Controller Helm release via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ haproxy_ingress_release_name }}"
+    helm_base_namespace: "{{ haproxy_ingress_namespace }}"
+    helm_base_state: "absent"
+    helm_base_kubeconfig: "{{ haproxy_ingress_kubeconfig }}"
+    helm_base_context: "{{ haproxy_ingress_kube_context }}"
+    helm_base_wait: "{{ haproxy_ingress_wait }}"
+    helm_base_wait_timeout: "{{ haproxy_ingress_wait_timeout }}"
+    helm_base_disable_hook: "{{ haproxy_ingress_uninstall_disable_hook }}"
+  tags: [uninstall]
+
+# kubernetes.core.helm skips releases stuck in 'uninstalling'; purge leftover
+# release secrets so the next install starts clean
+- name: Read leftover HAProxy Ingress Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ haproxy_ingress_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ haproxy_ingress_release_name }}"
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  register: haproxy_ingress_helm_secrets
+  failed_when: false
+  tags: [uninstall]
+
+- name: Delete leftover HAProxy Ingress Helm release secrets
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ haproxy_ingress_namespace }}"
+    name: "{{ item.metadata.name }}"
+    state: absent
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  loop: "{{ haproxy_ingress_helm_secrets.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when: haproxy_ingress_helm_secrets.resources | default([]) | length > 0
+  tags: [uninstall]
+
+# This chart ships no CRDs, so no CRD cleanup step is required
+- name: Delete HAProxy Ingress namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ haproxy_ingress_namespace }}"
+    state: absent
+    wait: true
+    kubeconfig: "{{ haproxy_ingress_kubeconfig if haproxy_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ haproxy_ingress_kube_context if haproxy_ingress_kube_context | length > 0 else omit }}"
+  when: haproxy_ingress_uninstall_delete_namespace | bool
+  tags: [uninstall]
