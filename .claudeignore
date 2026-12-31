@@ -1,5 +1,6 @@
 # Chặn toàn bộ báo cáo audit/refactoring cũ (rất dài và tốn token)
 docs/
+PROMPT.md
 DAILY.md
 Note.md
 PROXY_AI.md
