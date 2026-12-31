@@ -11,7 +11,7 @@
       - <app_name>_chart_version | length > 0
       - <app_name>_namespace | length > 0
       - <app_name>_release_name | length > 0
-      - <app_name>_resources is sequence
+      - <app_name>_resources is sequence and <app_name>_resources is not string
     fail_msg: >
       Invalid <App> configuration. Ensure chart version is pinned, state is
       'present' or 'absent', and required variables are set.
@@ -43,4 +43,5 @@
 #         <app_name>_resources | map(attribute='name') | unique | list | length
 #     fail_msg: "Duplicate names detected in '<app_name>_resources'."
 #     quiet: true
+#   when: <app_name>_resources | length > 0
 #   tags: [preflight]

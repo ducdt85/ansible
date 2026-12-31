@@ -20,7 +20,8 @@
 
 # --- Release identity ----------------------------------------
 <app_name>_release_name: "<app_name>"
-<app_name>_namespace: "<app_name>-system"  # e.g. ingress-nginx, cert-manager
+# Target Kubernetes namespace (e.g. ingress-nginx, cert-manager)
+<app_name>_namespace: "<app_name>-system"
 
 # --- Helm chart repository & pinned version ------------------
 <app_name>_chart_repo_name: "<repo_name>"

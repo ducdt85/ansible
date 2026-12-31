@@ -24,12 +24,11 @@
   ansible.builtin.set_fact:
     <app_name>_release_status: >-
       {%- set secrets = <app_name>_release_secrets.resources | default([]) -%}
-      {%- if secrets | length == 0 -%}
-      absent
-      {%- else -%}
-      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max -%}
-      {{ secrets | selectattr('metadata.labels.version', 'equalto', latest | string)
-         | map(attribute='metadata.labels.status') | list | first }}
+      {%- if secrets | length == 0 -%}absent{%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max | string -%}
+      {{- secrets | selectattr('metadata.labels.version', 'equalto', latest)
+
+         | map(attribute='metadata.labels.status') | first -}}
       {%- endif -%}
   tags: [install]
 
