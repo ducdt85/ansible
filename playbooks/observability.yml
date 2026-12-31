@@ -20,7 +20,8 @@
 #   uninstall         remove releases/resources
 # ============================================================
 - name: Deploy Kubernetes observability stack
-  hosts: k8s_control_plane[0]
+  hosts: localhost
+  connection: local
   gather_facts: false
 
   roles:
