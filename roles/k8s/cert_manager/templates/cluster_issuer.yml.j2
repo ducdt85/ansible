@@ -1,0 +1,17 @@
+# ============================================================
+# ClusterIssuer manifest rendered by Ansible
+# Role: roles/k8s/cert_manager
+# Item: {{ cert_manager_issuer.name }}
+# ============================================================
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ cert_manager_issuer.name | to_json }}
+  labels:
+    app.kubernetes.io/name: cert-manager
+    app.kubernetes.io/managed-by: ansible
+    {%- for k, v in (cert_manager_issuer.labels | default({})).items() %}
+    {{ k | to_json }}: {{ v | to_json }}
+    {%- endfor %}
+spec: {{ cert_manager_issuer.spec | to_json }}
+

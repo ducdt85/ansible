@@ -7,40 +7,34 @@
 - name: Assert cert-manager configuration is valid
   ansible.builtin.assert:
     that:
+      - cert_manager_state in ['present', 'absent']
       - cert_manager_chart_version | length > 0
       - cert_manager_namespace | length > 0
       - cert_manager_release_name | length > 0
-      - cert_manager_cluster_issuers is sequence
+      - cert_manager_values is mapping
+      - cert_manager_cluster_issuers is sequence and cert_manager_cluster_issuers is not string
     fail_msg: >
-      Invalid cert-manager configuration. Ensure chart version, namespace
-      and release name are set, and 'cert_manager_cluster_issuers' is a list.
+      Invalid cert-manager configuration. Ensure chart version is pinned, state
+      is 'present' or 'absent', and required variables are properly typed.
     quiet: true
-  tags: [cert_manager_preflight]
+  tags: [preflight]
 
-# Every ClusterIssuer must have identity, ACME endpoint and solvers
 - name: Assert every cert-manager ClusterIssuer definition is well-formed
   ansible.builtin.assert:
     that:
       - item is mapping
-      - item.name is defined
-      - item.name | length > 0
-      - item.email is defined
-      - item.email | length > 0
-      - item.server is defined
-      - item.server | length > 0
-      - item.solvers is defined
-      - item.solvers is sequence
-      - item.solvers | length > 0
-    fail_msg: >
-      Each entry in 'cert_manager_cluster_issuers' must be a mapping with
-      non-empty 'name', 'email', 'server' and a non-empty 'solvers' list.
+      - item.name is defined and item.name is string and item.name | length > 0
+      - item.spec is defined and item.spec is mapping and item.spec | length > 0
+    fail_msg: >-
+      Each entry in 'cert_manager_cluster_issuers' must be a dict with non-empty
+      'name' (string) and 'spec' (mapping, e.g. acme, selfSigned, ca).
     quiet: true
   loop: "{{ cert_manager_cluster_issuers }}"
   loop_control:
     label: "{{ item.name | default('unnamed') }}"
-  tags: [cert_manager_preflight]
+  when: cert_manager_cluster_issuers | length > 0
+  tags: [preflight]
 
-# Names become Kubernetes resource names, so duplicates are rejected early
 - name: Assert cert-manager ClusterIssuer names are unique
   ansible.builtin.assert:
     that:
@@ -48,4 +42,6 @@
         cert_manager_cluster_issuers | map(attribute='name') | unique | list | length
     fail_msg: "Duplicate names detected in 'cert_manager_cluster_issuers'."
     quiet: true
-  tags: [cert_manager_preflight]
+  when: cert_manager_cluster_issuers | length > 0
+  tags: [preflight]
+

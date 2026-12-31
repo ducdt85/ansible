@@ -1,53 +1,37 @@
 ---
 # ============================================================
 # roles/k8s/cert_manager/tasks/verify.yml
-# Confirm controller components and ClusterIssuers exist
+# Confirm core cert-manager Deployments and ClusterIssuers are ready
 # ============================================================
 
-- name: Read cert-manager Deployments
+- name: Read cert-manager core Deployments
   kubernetes.core.k8s_info:
+    api_version: apps/v1
     kind: Deployment
+    name: "{{ item }}"
     namespace: "{{ cert_manager_namespace }}"
     kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
     context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  loop:
+    - "{{ cert_manager_release_name }}"
+    - "{{ cert_manager_release_name }}-cainjector"
+    - "{{ cert_manager_release_name }}-webhook"
   register: cert_manager_deployments_result
-  tags: [cert_manager_verify]
+  tags: [verify]
 
-- name: Define expected cert-manager Deployment names
-  ansible.builtin.set_fact:
-    cert_manager_expected_deployments:
-      - "{{ cert_manager_release_name }}"
-      - "{{ cert_manager_release_name }}-webhook"
-      - "{{ cert_manager_release_name }}-cainjector"
-  tags: [cert_manager_verify]
-
-- name: Assert expected cert-manager Deployments exist
+- name: Assert all cert-manager core Deployments have available replicas
   ansible.builtin.assert:
     that:
-      - >-
-        (cert_manager_deployments_result.resources | map(attribute='metadata.name') | list)
-        is superset(cert_manager_expected_deployments)
-    fail_msg: >
-      One or more cert-manager Deployments ({{ cert_manager_expected_deployments | join(', ') }})
-      were not found in namespace '{{ cert_manager_namespace }}'.
+      - item.resources | default([]) | length > 0
+      - (item.resources[0].status.availableReplicas | default(0)) >= 1
+    fail_msg: >-
+      Deployment '{{ item.item }}' in namespace '{{ cert_manager_namespace }}'
+      is missing or has no available replicas.
     quiet: true
-  tags: [cert_manager_verify]
-
-- name: Assert cert-manager Deployments are available
-  ansible.builtin.assert:
-    that:
-      - item.status.availableReplicas | default(0) >= 1
-    fail_msg: >
-      Deployment '{{ item.metadata.name }}' has no available replicas in
-      namespace '{{ cert_manager_namespace }}'.
-    quiet: true
-  loop: >-
-    {{ cert_manager_deployments_result.resources
-       | selectattr('metadata.name', 'in', cert_manager_expected_deployments)
-       | list }}
+  loop: "{{ cert_manager_deployments_result.results | default([]) }}"
   loop_control:
-    label: "{{ item.metadata.name }}"
-  tags: [cert_manager_verify]
+    label: "{{ item.item }}"
+  tags: [verify]
 
 - name: Read applied cert-manager ClusterIssuers
   kubernetes.core.k8s_info:
@@ -57,25 +41,23 @@
     context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
   register: cert_manager_issuers_result
   when: cert_manager_cluster_issuers | length > 0
-  tags: [cert_manager_verify]
+  tags: [verify]
 
 - name: Collect existing cert-manager ClusterIssuer names
   ansible.builtin.set_fact:
     cert_manager_existing_issuer_names: >-
-      {{ cert_manager_issuers_result.resources | map(attribute='metadata.name') | list }}
+      {{ cert_manager_issuers_result.resources | default([])
+
+         | map(attribute='metadata.name') | list }}
   when: cert_manager_cluster_issuers | length > 0
-  tags: [cert_manager_verify]
+  tags: [verify]
 
 - name: Assert all configured cert-manager ClusterIssuers exist
   ansible.builtin.assert:
     that:
-      - >-
-        cert_manager_existing_issuer_names is superset(
-          cert_manager_cluster_issuers | map(attribute='name') | list
-        )
-    fail_msg: >
-      One or more cert-manager ClusterIssuer resources were not found in
-      the cluster.
+      - cert_manager_existing_issuer_names is superset(cert_manager_cluster_issuers | map(attribute='name') | list)
+    fail_msg: "One or more configured ClusterIssuers were not found in the cluster."
     quiet: true
   when: cert_manager_cluster_issuers | length > 0
-  tags: [cert_manager_verify]
+  tags: [verify]
+

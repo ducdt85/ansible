@@ -1,24 +1,38 @@
 ---
 # ============================================================
 # roles/k8s/cert_manager/tasks/main.yml
-# Orchestrates preflight checks, installation, configuration and verification
+# Orchestrates preflight, install, configure, verify and uninstall
 # ============================================================
 
 - name: Run preflight validation for cert-manager
   ansible.builtin.import_tasks: preflight.yml
-  tags: [cert_manager, cert_manager_preflight, always]
+  tags: [cert-manager, preflight, always]
 
 - name: Install cert-manager Helm chart
   ansible.builtin.import_tasks: install.yml
-  when: cert_manager_enabled | bool
-  tags: [cert_manager, cert_manager_install]
+  when:
+    - cert_manager_enabled | bool
+    - cert_manager_state == 'present'
+  tags: [cert-manager, install]
 
 - name: Configure cert-manager ClusterIssuers
   ansible.builtin.import_tasks: configure.yml
-  when: cert_manager_enabled | bool
-  tags: [cert_manager, cert_manager_configure]
+  when:
+    - cert_manager_enabled | bool
+    - cert_manager_state == 'present'
+  tags: [cert-manager, configure]
 
-- name: Verify cert-manager resources
+- name: Verify cert-manager workloads and ClusterIssuers
   ansible.builtin.import_tasks: verify.yml
-  when: cert_manager_enabled | bool
-  tags: [cert_manager, cert_manager_verify]
+  when:
+    - cert_manager_enabled | bool
+    - cert_manager_state == 'present'
+  tags: [cert-manager, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall cert-manager
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - cert_manager_enabled | bool
+    - cert_manager_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [cert-manager, uninstall]

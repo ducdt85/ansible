@@ -1,12 +1,51 @@
 ---
 # ============================================================
 # roles/k8s/cert_manager/tasks/install.yml
-# Delegate Helm repository + chart installation to helm_base
+# Detect stale Helm releases, then delegate chart install to base/helm
 # ============================================================
+
+# Failed/uninstalling releases block `helm upgrade -i` with a cryptic
+# "has no deployed releases" error; fail fast with an actionable message.
+- name: Read existing cert-manager Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ cert_manager_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ cert_manager_release_name }}"
+    kubeconfig: "{{ cert_manager_kubeconfig if cert_manager_kubeconfig | length > 0 else omit }}"
+    context: "{{ cert_manager_kube_context if cert_manager_kube_context | length > 0 else omit }}"
+  register: cert_manager_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Determine current cert-manager Helm release status
+  ansible.builtin.set_fact:
+    cert_manager_release_status: >-
+      {%- set secrets = cert_manager_release_secrets.resources | default([]) -%}
+      {%- if secrets | length == 0 -%}absent{%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max | string -%}
+      {{- secrets | selectattr('metadata.labels.version', 'equalto', latest)
+
+         | map(attribute='metadata.labels.status') | first -}}
+      {%- endif -%}
+  tags: [install]
+
+- name: Assert cert-manager Helm release is not stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - cert_manager_release_status not in ['failed', 'uninstalling']
+    fail_msg: >-
+      Helm release '{{ cert_manager_release_name }}' is stuck in stale state
+      '{{ cert_manager_release_status }}'. Run the role with '--tags uninstall'
+      to clean it up, then run the playbook again.
+    quiet: true
+  tags: [install]
 
 - name: Deploy cert-manager Helm chart via helm_base
   ansible.builtin.include_role:
-    name: "base/helm"  # noqa: role-name[path]
+    name: "base/helm"
   vars:
     helm_base_release_name: "{{ cert_manager_release_name }}"
     helm_base_namespace: "{{ cert_manager_namespace }}"
@@ -18,8 +57,9 @@
     helm_base_chart_version: "{{ cert_manager_chart_version }}"
     helm_base_kubeconfig: "{{ cert_manager_kubeconfig }}"
     helm_base_context: "{{ cert_manager_kube_context }}"
-    helm_base_values: "{{ cert_manager_values }}"
+    helm_base_values: "{{ cert_manager_default_values | combine(cert_manager_values, recursive=true) }}"
     helm_base_atomic: "{{ cert_manager_atomic }}"
     helm_base_wait: "{{ cert_manager_wait }}"
     helm_base_wait_timeout: "{{ cert_manager_wait_timeout }}"
-  tags: [cert_manager_install]
+  tags: [install]
+

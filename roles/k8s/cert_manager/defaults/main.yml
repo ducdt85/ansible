@@ -1,29 +1,40 @@
 ---
 # ============================================================
 # roles/k8s/cert_manager/defaults/main.yml
-# Default variables for the cert-manager role (prefix: cert_manager_)
+# Default variables for cert-manager (prefix: cert_manager_)
 # ============================================================
 
-# Master switch to enable/disable the role (useful for inventory toggles)
+# Master switch for the role
 cert_manager_enabled: true
 
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+cert_manager_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Delete cert-manager CRDs (also clears Certificates/Issuers stuck on finalizers)
+cert_manager_uninstall_delete_crds: true
+# Delete the application namespace left behind by the chart
+cert_manager_uninstall_delete_namespace: true
+# Skip chart pre-delete hook Jobs; the role cleans CRDs/namespace itself
+cert_manager_uninstall_disable_hook: true
+
 # --- Release identity ----------------------------------------
-# Helm release name and target namespace for cert-manager components
 cert_manager_release_name: "cert-manager"
 cert_manager_namespace: "cert-manager"
 
-# --- Helm chart repository & version -------------------------
-# Chart is pinned by default to guarantee reproducible production rollouts
+# --- Helm chart repository & pinned version ------------------
 cert_manager_chart_repo_name: "jetstack"
 cert_manager_chart_repo_url: "https://charts.jetstack.io"
 cert_manager_chart_ref: "jetstack/cert-manager"
 cert_manager_chart_version: "v1.22.0"
 
-# Inline Helm values merged into the release
-# crds.enabled installs the cert-manager CRDs as part of the chart
-cert_manager_values:
+# Default Helm values: install CRDs alongside the chart
+cert_manager_default_values:
   crds:
     enabled: true
+
+# Inline user Helm values merged on top of cert_manager_default_values
+cert_manager_values: {}
 
 # --- Kubernetes connection -----------------------------------
 # Empty values fall back to KUBECONFIG env var or ~/.kube/config
@@ -35,15 +46,10 @@ cert_manager_atomic: true
 cert_manager_wait: true
 cert_manager_wait_timeout: "10m0s"
 
-# --- Readiness waits (controller/webhook/cainjector) ---------
+# --- Readiness waits (controller & webhook) ------------------
 cert_manager_controller_wait_retries: 30
 cert_manager_controller_wait_delay: 10
 
-# --- ClusterIssuers ------------------------------------------
-# Optional list of ACME ClusterIssuer definitions. Each item supports:
-#   name                      (required, unique)
-#   email                     (required, ACME account email)
-#   server                    (required, ACME directory URL)
-#   private_key_secret_name   (optional, defaults to "<name>-account-key")
-#   solvers                   (required, non-empty list of ACME solvers)
+# --- Post-install ClusterIssuers -----------------------------
+# List of ClusterIssuer definitions; see README.md for item schema
 cert_manager_cluster_issuers: []
