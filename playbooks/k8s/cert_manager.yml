@@ -14,5 +14,5 @@
     cert_manager_chart_version: "v1.22.0"
 
   roles:
-    - role: k8s/cert-manager  # noqa: role-name[path]
+    - role: k8s/cert_manager  # noqa: role-name[path]
 
