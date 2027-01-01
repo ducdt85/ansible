@@ -8,7 +8,7 @@
 cert_manager_enabled: true
 
 # Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
-cert_manager_state: "present"
+cert_manager_state: "absent"
 
 # --- Uninstall behavior --------------------------------------
 # Delete cert-manager CRDs (also clears Certificates/Issuers stuck on finalizers)
