@@ -1,0 +1,162 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/defaults/main.yml
+# Default variables for Ingress-NGINX Controller (prefix: ingress_nginx_)
+# ============================================================
+
+# Master switch for the role
+ingress_nginx_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+ingress_nginx_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# This chart ships no CRDs; kept for interface parity with other k8s roles
+ingress_nginx_uninstall_delete_crds: false
+# Delete the application namespace left behind by the chart
+ingress_nginx_uninstall_delete_namespace: true
+# Skip chart pre-delete hook Jobs; the role cleans up the namespace itself
+ingress_nginx_uninstall_disable_hook: true
+
+# --- Release identity ----------------------------------------
+ingress_nginx_release_name: "ingress-nginx"
+# Target Kubernetes namespace
+ingress_nginx_namespace: "ingress-nginx"
+# Resource name prefix (Deployment/DaemonSet, Services) via fullnameOverride
+ingress_nginx_fullname: "ingress-nginx"
+
+# --- Helm chart repository & pinned version ------------------
+ingress_nginx_chart_repo_name: "ingress-nginx"
+ingress_nginx_chart_repo_url: "https://kubernetes.github.io/ingress-nginx"
+ingress_nginx_chart_ref: "ingress-nginx/ingress-nginx"
+ingress_nginx_chart_version: "4.15.1"
+
+# --- Controller workload -------------------------------------
+# Workload kind: Deployment (scalable) or DaemonSet (one pod per node, common with hostNetwork)
+ingress_nginx_kind: "Deployment"
+# Replica count for the Deployment workload (ignored for DaemonSet)
+ingress_nginx_replica_count: 2
+
+# --- IngressClass --------------------------------------------
+# Name of the IngressClass created by the chart and used by Ingress objects
+ingress_nginx_ingress_class: "nginx"
+# Value of IngressClass.spec.controller (must match the controller-class flag)
+ingress_nginx_ingress_class_controller: "k8s.io/ingress-nginx"
+# Mark this IngressClass as the cluster default; only one default class should exist
+ingress_nginx_ingress_class_default: false
+# Additional IngressClass aliases (identical settings, different names)
+ingress_nginx_ingress_class_aliases: []
+# Process Ingress objects that have neither spec.ingressClassName nor the class annotation
+ingress_nginx_watch_ingress_without_class: false
+
+# --- Exposure: controller Service ----------------------------
+# Service type: LoadBalancer, NodePort, or ClusterIP
+ingress_nginx_service_type: "LoadBalancer"
+# Pre-allocated LoadBalancer IP for cloud providers that support it
+ingress_nginx_load_balancer_ip: ""
+# LoadBalancer class when multiple LB implementations are installed
+ingress_nginx_load_balancer_class: ""
+# CIDR allow-list for LoadBalancer traffic (empty allows all sources)
+ingress_nginx_load_balancer_source_ranges: []
+# externalTrafficPolicy: "Local" preserves client IP, "Cluster" spreads traffic;
+# empty keeps the chart/Kubernetes default
+ingress_nginx_external_traffic_policy: ""
+# Annotations applied to the controller Service (cloud LB settings)
+ingress_nginx_service_annotations: {}
+# Fixed NodePorts for the HTTP/HTTPS listeners ("" lets Kubernetes allocate)
+ingress_nginx_node_port_http: ""
+ingress_nginx_node_port_https: ""
+
+# --- Exposure: hostNetwork / hostPort -------------------------
+# Bind controller pods directly to the node network namespace (bare-metal/edge)
+ingress_nginx_host_network: false
+# Use ClusterFirstWithHostNet automatically when hostNetwork is enabled
+ingress_nginx_dns_policy: "{{ 'ClusterFirstWithHostNet' if ingress_nginx_host_network | bool else 'ClusterFirst' }}"
+# Request hostPort for HTTP/HTTPS listeners (typically paired with hostNetwork)
+ingress_nginx_host_port_enabled: false
+ingress_nginx_host_port_http: 80
+ingress_nginx_host_port_https: 443
+# Populate Ingress status from node InternalIP instead of Service LB ingress
+ingress_nginx_report_node_internal_ip: false
+
+# --- Admission webhook ---------------------------------------
+# Enable the validating admission webhook (Service: <fullname>-controller-admission)
+ingress_nginx_admission_webhook_enabled: true
+# Failure policy when the webhook is unreachable: "Fail" or "Ignore"
+ingress_nginx_admission_webhook_failure_policy: "Fail"
+
+# --- Metrics / monitoring ------------------------------------
+# Expose Prometheus metrics on the controller (port 10254)
+ingress_nginx_metrics_enabled: true
+# Create the controller metrics Service
+ingress_nginx_metrics_service_enabled: true
+# Create a Prometheus Operator ServiceMonitor (requires metrics_enabled)
+ingress_nginx_service_monitor_enabled: false
+# Extra labels for ServiceMonitor discovery (e.g. release: kube-prometheus-stack)
+ingress_nginx_service_monitor_labels: {}
+# Namespace for the ServiceMonitor (empty uses the release namespace)
+ingress_nginx_service_monitor_namespace: ""
+ingress_nginx_service_monitor_interval: "30s"
+ingress_nginx_service_monitor_scrape_timeout: "10s"
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+ingress_nginx_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+ingress_nginx_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+ingress_nginx_atomic: true
+ingress_nginx_wait: true
+ingress_nginx_wait_timeout: "10m0s"
+
+# --- Readiness waits (controller/webhook) --------------------
+ingress_nginx_controller_wait_retries: 30
+ingress_nginx_controller_wait_delay: 10
+
+# --- Inline Helm values merged into the release --------------
+# Composed from the parameters above. Override this dict only when a chart
+# option is not exposed; keep fullnameOverride aligned with ingress_nginx_fullname.
+ingress_nginx_values:
+  fullnameOverride: "{{ ingress_nginx_fullname }}"
+  controller:
+    kind: "{{ ingress_nginx_kind }}"
+    replicaCount: "{{ ingress_nginx_replica_count }}"
+    ingressClass: "{{ ingress_nginx_ingress_class }}"
+    ingressClassResource:
+      name: "{{ ingress_nginx_ingress_class }}"
+      enabled: true
+      default: "{{ ingress_nginx_ingress_class_default }}"
+      controllerValue: "{{ ingress_nginx_ingress_class_controller }}"
+      aliases: "{{ ingress_nginx_ingress_class_aliases }}"
+    watchIngressWithoutClass: "{{ ingress_nginx_watch_ingress_without_class }}"
+    hostNetwork: "{{ ingress_nginx_host_network }}"
+    dnsPolicy: "{{ ingress_nginx_dns_policy }}"
+    hostPort:
+      enabled: "{{ ingress_nginx_host_port_enabled }}"
+      ports:
+        http: "{{ ingress_nginx_host_port_http }}"
+        https: "{{ ingress_nginx_host_port_https }}"
+    reportNodeInternalIp: "{{ ingress_nginx_report_node_internal_ip }}"
+    service:
+      type: "{{ ingress_nginx_service_type }}"
+      externalTrafficPolicy: "{{ ingress_nginx_external_traffic_policy }}"
+      loadBalancerIP: "{{ ingress_nginx_load_balancer_ip }}"
+      loadBalancerClass: "{{ ingress_nginx_load_balancer_class }}"
+      loadBalancerSourceRanges: "{{ ingress_nginx_load_balancer_source_ranges }}"
+      annotations: "{{ ingress_nginx_service_annotations }}"
+      nodePorts:
+        http: "{{ ingress_nginx_node_port_http }}"
+        https: "{{ ingress_nginx_node_port_https }}"
+    admissionWebhooks:
+      enabled: "{{ ingress_nginx_admission_webhook_enabled }}"
+      failurePolicy: "{{ ingress_nginx_admission_webhook_failure_policy }}"
+    metrics:
+      enabled: "{{ ingress_nginx_metrics_enabled }}"
+      service:
+        enabled: "{{ ingress_nginx_metrics_service_enabled }}"
+      serviceMonitor:
+        enabled: "{{ ingress_nginx_service_monitor_enabled }}"
+        additionalLabels: "{{ ingress_nginx_service_monitor_labels }}"
+        namespace: "{{ ingress_nginx_service_monitor_namespace }}"
+        scrapeInterval: "{{ ingress_nginx_service_monitor_interval }}"
+        scrapeTimeout: "{{ ingress_nginx_service_monitor_scrape_timeout }}"

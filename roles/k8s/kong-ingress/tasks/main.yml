@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/kong-ingress/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for Kong Ingress Controller
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [kong-ingress, preflight, always]
+
+- name: Install Kong Ingress Controller Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - kong_ingress_enabled | bool
+    - kong_ingress_state == 'present'
+  tags: [kong-ingress, install]
+
+- name: Configure Kong Ingress Controller resources
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - kong_ingress_enabled | bool
+    - kong_ingress_state == 'present'
+  tags: [kong-ingress, configure]
+
+- name: Verify Kong Ingress Controller resources
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - kong_ingress_enabled | bool
+    - kong_ingress_state == 'present'
+  tags: [kong-ingress, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall Kong Ingress Controller
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - kong_ingress_enabled | bool
+    - kong_ingress_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [kong-ingress, uninstall]

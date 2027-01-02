@@ -1,0 +1,218 @@
+---
+# ============================================================
+# roles/k8s/istio/tasks/install.yml
+# Ordered multi-chart install with explicit readiness gates:
+# istio/base (CRDs) -> istio/istiod (control plane) -> optional istio/gateway
+# ============================================================
+
+# Failed/uninstalling releases block `helm upgrade -i` with a cryptic
+# "has no deployed releases" error; fail fast with an actionable message.
+- name: Read existing Istio Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ item.namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ item.name }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  loop: "{{ istio_helm_releases }}"
+  loop_control:
+    label: "{{ item.namespace }}/{{ item.name }}"
+  register: istio_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Assert no Istio Helm release is stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - >-
+        (item.resources | default([]) | length == 0) or
+        ((item.resources
+          | selectattr('metadata.labels.version', 'equalto',
+              (item.resources | map(attribute='metadata.labels.version')
+               | map('int') | max | string))
+          | map(attribute='metadata.labels.status') | list | first)
+         not in ['failed', 'uninstalling'])
+    fail_msg: >-
+      Helm release '{{ item.item.name }}' in namespace '{{ item.item.namespace }}'
+      is stuck in a stale state. Run the role with '--tags uninstall' to clean
+      it up, then run the playbook again.
+    quiet: true
+  loop: "{{ istio_release_secrets.results }}"
+  loop_control:
+    label: "{{ item.item.namespace }}/{{ item.item.name }}"
+  tags: [install]
+
+# --- Stage 1: istio/base (CRDs + shared resources) -----------
+- name: Deploy Istio base chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ istio_base_release_name }}"
+    helm_base_namespace: "{{ istio_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ istio_chart_repo_name }}"
+    helm_base_repo_url: "{{ istio_chart_repo_url }}"
+    helm_base_chart_ref: "{{ istio_base_chart_ref }}"
+    helm_base_chart_version: "{{ istio_chart_version }}"
+    helm_base_kubeconfig: "{{ istio_kubeconfig }}"
+    helm_base_context: "{{ istio_kube_context }}"
+    helm_base_values: "{{ istio_base_values }}"
+    helm_base_atomic: "{{ istio_atomic }}"
+    helm_base_wait: "{{ istio_wait }}"
+    helm_base_wait_timeout: "{{ istio_wait_timeout }}"
+  tags: [install, base]
+
+# Gate before istiod: every Istio CRD must report Established
+- name: Wait for Istio CRDs to become Established
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: "{{ item }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_crd_status
+  until: >
+    istio_crd_status.resources | length > 0 and
+    ((istio_crd_status.resources[0].status.conditions | default([]))
+      | selectattr('type', 'equalto', 'Established')
+      | selectattr('status', 'equalto', 'True') | list | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  loop: "{{ istio_crd_names }}"
+  loop_control:
+    label: "{{ item }}"
+  when: istio_crd_names | length > 0
+  tags: [install, crds]
+
+# --- Stage 2: istio/istiod (control plane) -------------------
+- name: Deploy Istio control plane chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ istio_istiod_release_name }}"
+    helm_base_namespace: "{{ istio_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ istio_chart_repo_name }}"
+    helm_base_repo_url: "{{ istio_chart_repo_url }}"
+    helm_base_chart_ref: "{{ istio_istiod_chart_ref }}"
+    helm_base_chart_version: "{{ istio_chart_version }}"
+    helm_base_kubeconfig: "{{ istio_kubeconfig }}"
+    helm_base_context: "{{ istio_kube_context }}"
+    helm_base_values: "{{ istio_istiod_values }}"
+    helm_base_atomic: "{{ istio_atomic }}"
+    helm_base_wait: "{{ istio_wait }}"
+    helm_base_wait_timeout: "{{ istio_wait_timeout }}"
+  tags: [install, istiod]
+
+# Gate before gateway/workloads: istiod must be serving injection and validation
+- name: Wait for istiod Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: istiod
+    namespace: "{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_istiod_deployment_status
+  until: >
+    istio_istiod_deployment_status.resources | length > 0 and
+    (istio_istiod_deployment_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (istio_istiod_deployment_status.resources[0].status.availableReplicas | default(0))
+      == (istio_istiod_deployment_status.resources[0].status.replicas | default(0))
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [install, webhook]
+
+- name: Wait for istiod Service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: istiod
+    namespace: "{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_istiod_endpoints
+  until: >
+    istio_istiod_endpoints.resources | length > 0 and
+    (istio_istiod_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [install, webhook]
+
+# istiod patches the webhook CA bundles at runtime; empty caBundle means the
+# API server cannot call the injector/validator yet
+- name: Wait for Istio sidecar injector webhook CA bundle
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: MutatingWebhookConfiguration
+    name: istio-sidecar-injector
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_injector_webhook_status
+  until: >
+    istio_injector_webhook_status.resources | length > 0 and
+    (istio_injector_webhook_status.resources[0].webhooks | default([])) | length > 0 and
+    ((istio_injector_webhook_status.resources[0].webhooks[0].clientConfig.caBundle
+      | default('')) | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [install, webhook]
+
+- name: Wait for Istio validation webhook CA bundle
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: "istio-validator-{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_validator_webhook_status
+  until: >
+    istio_validator_webhook_status.resources | length > 0 and
+    (istio_validator_webhook_status.resources[0].webhooks | default([])) | length > 0 and
+    ((istio_validator_webhook_status.resources[0].webhooks[0].clientConfig.caBundle
+      | default('')) | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [install, webhook]
+
+- name: Wait for Istio default validator webhook CA bundle
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: istiod-default-validator
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_default_validator_webhook_status
+  until: >
+    istio_default_validator_webhook_status.resources | length > 0 and
+    (istio_default_validator_webhook_status.resources[0].webhooks | default([])) | length > 0 and
+    ((istio_default_validator_webhook_status.resources[0].webhooks[0].clientConfig.caBundle
+      | default('')) | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [install, webhook]
+
+# --- Stage 3: optional istio/gateway -------------------------
+- name: Deploy Istio ingress gateway chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ istio_gateway_release_name }}"
+    helm_base_namespace: "{{ istio_gateway_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ istio_chart_repo_name }}"
+    helm_base_repo_url: "{{ istio_chart_repo_url }}"
+    helm_base_chart_ref: "{{ istio_gateway_chart_ref }}"
+    helm_base_chart_version: "{{ istio_chart_version }}"
+    helm_base_kubeconfig: "{{ istio_kubeconfig }}"
+    helm_base_context: "{{ istio_kube_context }}"
+    helm_base_values: "{{ istio_gateway_values }}"
+    helm_base_atomic: "{{ istio_atomic }}"
+    helm_base_wait: "{{ istio_wait }}"
+    helm_base_wait_timeout: "{{ istio_wait_timeout }}"
+  when: istio_gateway_enabled | bool
+  tags: [install, gateway]

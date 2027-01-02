@@ -1,0 +1,134 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/tasks/preflight.yml
+# Validate inputs and IngressClass compatibility before touching the cluster
+# ============================================================
+
+- name: Assert Ingress-NGINX configuration is valid
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_enabled is boolean
+      - ingress_nginx_state in ['present', 'absent']
+      - ingress_nginx_chart_version | length > 0
+      - ingress_nginx_namespace | length > 0
+      - ingress_nginx_release_name | length > 0
+      - ingress_nginx_fullname | length > 0
+      - ingress_nginx_ingress_class | length > 0
+      - ingress_nginx_ingress_class_controller | length > 0
+      - ingress_nginx_ingress_class_default is boolean
+      - ingress_nginx_ingress_class_aliases is sequence
+      - ingress_nginx_ingress_class_aliases is not string
+      - ingress_nginx_watch_ingress_without_class is boolean
+      - ingress_nginx_kind in ['Deployment', 'DaemonSet']
+      - ingress_nginx_replica_count | int >= 1
+      - ingress_nginx_service_type in ['LoadBalancer', 'NodePort', 'ClusterIP']
+      - ingress_nginx_load_balancer_source_ranges is sequence
+      - ingress_nginx_load_balancer_source_ranges is not string
+      - ingress_nginx_external_traffic_policy in ['', 'Cluster', 'Local']
+      - ingress_nginx_service_annotations is mapping
+      - ingress_nginx_host_network is boolean
+      - ingress_nginx_host_port_enabled is boolean
+      - ingress_nginx_host_port_http | int >= 1 and ingress_nginx_host_port_http | int <= 65535
+      - ingress_nginx_host_port_https | int >= 1 and ingress_nginx_host_port_https | int <= 65535
+      - ingress_nginx_report_node_internal_ip is boolean
+      - ingress_nginx_admission_webhook_enabled is boolean
+      - ingress_nginx_admission_webhook_failure_policy in ['Fail', 'Ignore']
+      - ingress_nginx_metrics_enabled is boolean
+      - ingress_nginx_metrics_service_enabled is boolean
+      - ingress_nginx_service_monitor_enabled is boolean
+      - ingress_nginx_service_monitor_labels is mapping
+      - not (ingress_nginx_service_monitor_enabled | bool) or (ingress_nginx_metrics_enabled | bool)
+      - ingress_nginx_atomic is boolean
+      - ingress_nginx_wait is boolean
+      - ingress_nginx_uninstall_delete_crds is boolean
+      - ingress_nginx_uninstall_delete_namespace is boolean
+      - ingress_nginx_uninstall_disable_hook is boolean
+      - ingress_nginx_values is mapping
+    fail_msg: >
+      Invalid Ingress-NGINX configuration. Check state, pinned chart version,
+      namespace, release/fullname, ingress class, workload kind, service type,
+      boolean flags, and that the ServiceMonitor is not enabled without metrics.
+    quiet: true
+  tags: [preflight]
+
+# NodePorts must be in the Kubernetes NodePort range and must not collide
+- name: Assert Ingress-NGINX node ports are valid
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ingress_nginx_node_port_http | string | length == 0) or
+        (ingress_nginx_node_port_http | int >= 30000 and
+         ingress_nginx_node_port_http | int <= 32767)
+      - >-
+        (ingress_nginx_node_port_https | string | length == 0) or
+        (ingress_nginx_node_port_https | int >= 30000 and
+         ingress_nginx_node_port_https | int <= 32767)
+      - >-
+        (ingress_nginx_node_port_http | string | length == 0) or
+        (ingress_nginx_node_port_https | string | length == 0) or
+        (ingress_nginx_node_port_http | int != ingress_nginx_node_port_https | int)
+    fail_msg: >
+      Ingress-NGINX node ports must be empty or integers in 30000-32767,
+      and the HTTP and HTTPS node ports must be different.
+    quiet: true
+  tags: [preflight]
+
+# Read existing IngressClasses to detect default-class and controller conflicts
+- name: Read existing IngressClass resources
+  kubernetes.core.k8s_info:
+    api_version: networking.k8s.io/v1
+    kind: IngressClass
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_existing_ingress_classes
+  failed_when: false
+  when:
+    - ingress_nginx_state == 'present'
+    - "'uninstall' not in ansible_run_tags"
+  tags: [preflight]
+
+# An existing IngressClass with the target name must belong to this controller
+- name: Assert existing IngressClass belongs to ingress-nginx
+  ansible.builtin.assert:
+    that:
+      - (item.spec.controller | default('')) == ingress_nginx_ingress_class_controller
+    fail_msg: >-
+      IngressClass '{{ ingress_nginx_ingress_class }}' already exists with
+      controller '{{ item.spec.controller | default('') }}', expected
+      '{{ ingress_nginx_ingress_class_controller }}'. Choose another
+      'ingress_nginx_ingress_class' or remove the conflicting IngressClass.
+    quiet: true
+  loop: >-
+    {{ ingress_nginx_existing_ingress_classes.resources | default([])
+       | selectattr('metadata.name', 'equalto', ingress_nginx_ingress_class)
+       | list }}
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - ingress_nginx_state == 'present'
+    - "'uninstall' not in ansible_run_tags"
+  tags: [preflight]
+
+# Kubernetes rejects ambiguous defaults; fail before Helm mutates the cluster
+- name: Assert no other default IngressClass conflicts
+  ansible.builtin.assert:
+    that:
+      - >-
+        item.metadata.name == ingress_nginx_ingress_class or
+        (((item.metadata.annotations | default({}))
+          ['ingressclass.kubernetes.io/is-default-class'] | default('false'))
+         | string | lower) != 'true'
+    fail_msg: >-
+      Cannot mark IngressClass '{{ ingress_nginx_ingress_class }}' as default
+      because IngressClass '{{ item.metadata.name }}' is already the cluster
+      default. Set 'ingress_nginx_ingress_class_default=false' or remove the
+      other default IngressClass first.
+    quiet: true
+  loop: "{{ ingress_nginx_existing_ingress_classes.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - ingress_nginx_state == 'present'
+    - "'uninstall' not in ansible_run_tags"
+    - ingress_nginx_ingress_class_default | bool
+  tags: [preflight]

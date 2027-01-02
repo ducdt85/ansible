@@ -1,0 +1,274 @@
+---
+# ============================================================
+# roles/k8s/kong-ingress/tasks/verify.yml
+# Confirm workload, Services, IngressClass, CRDs, webhook and monitoring
+# ============================================================
+
+- name: Read Kong Deployment
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ kong_ingress_fullname }}"
+    namespace: "{{ kong_ingress_namespace }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_deployment_result
+  tags: [verify]
+
+- name: Assert Kong Deployment is ready
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_deployment_result.resources | default([]) | length > 0
+      - (kong_ingress_deployment_result.resources[0].status.availableReplicas | default(0)) >= 1
+      - >-
+        (kong_ingress_deployment_result.resources[0].status.availableReplicas | default(0))
+        == (kong_ingress_deployment_result.resources[0].status.replicas | default(0))
+    fail_msg: >
+      Deployment '{{ kong_ingress_fullname }}' was not found or is not fully
+      available in namespace '{{ kong_ingress_namespace }}'.
+    quiet: true
+  tags: [verify]
+
+- name: Read Kong proxy Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ kong_ingress_fullname }}-proxy"
+    namespace: "{{ kong_ingress_namespace }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_proxy_service_result
+  tags: [verify]
+
+- name: Assert Kong proxy Service exists with expected type
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_proxy_service_result.resources | default([]) | length > 0
+      - >-
+        (kong_ingress_proxy_service_result.resources[0].spec.type | default(''))
+        == kong_ingress_proxy_service_type
+    fail_msg: >
+      Service '{{ kong_ingress_fullname }}-proxy' was not found or its type
+      does not match '{{ kong_ingress_proxy_service_type }}'.
+    quiet: true
+  tags: [verify]
+
+# IngressClass is cluster-scoped; assert ownership and default-class state
+- name: Read Kong IngressClass
+  kubernetes.core.k8s_info:
+    api_version: networking.k8s.io/v1
+    kind: IngressClass
+    name: "{{ kong_ingress_ingress_class }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_class_result
+  when: kong_ingress_create_ingress_class | bool
+  tags: [verify]
+
+- name: Assert Kong IngressClass exists and belongs to the controller
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_class_result.resources | default([]) | length > 0
+      - >-
+        (kong_ingress_class_result.resources[0].spec.controller | default(''))
+        == kong_ingress_ingress_class_controller
+    fail_msg: >
+      IngressClass '{{ kong_ingress_ingress_class }}' was not found or its
+      controller does not equal '{{ kong_ingress_ingress_class_controller }}'.
+    quiet: true
+  when: kong_ingress_create_ingress_class | bool
+  tags: [verify]
+
+- name: Assert IngressClass default annotation matches configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        (kong_ingress_ingress_class_default | bool) ==
+        (((((kong_ingress_class_result.resources[0].metadata.annotations | default({}))
+            ['ingressclass.kubernetes.io/is-default-class'] | default('false'))
+          | string | lower) == 'true'))
+    fail_msg: >
+      IngressClass '{{ kong_ingress_ingress_class }}' default annotation does
+      not match 'kong_ingress_ingress_class_default={{ kong_ingress_ingress_class_default }}'.
+    quiet: true
+  when: kong_ingress_create_ingress_class | bool
+  tags: [verify]
+
+# --- CRD verification ----------------------------------------
+- name: Read all cluster CRDs
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_all_crds_result
+  when:
+    - kong_ingress_install_crds | bool
+    - kong_ingress_crd_names | length > 0
+  tags: [verify, crds]
+
+- name: Collect existing CRD names
+  ansible.builtin.set_fact:
+    kong_ingress_existing_crd_names: >-
+      {{ kong_ingress_all_crds_result.resources | default([])
+         | map(attribute='metadata.name') | list }}
+  when:
+    - kong_ingress_install_crds | bool
+    - kong_ingress_crd_names | length > 0
+  tags: [verify, crds]
+
+- name: Assert all Kong CRDs exist
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_existing_crd_names is superset(kong_ingress_crd_names)
+    fail_msg: >
+      One or more Kong CRDs were not found. Ensure
+      'kong_ingress_install_crds=true' or pre-install the Kong CRDs.
+    quiet: true
+  when:
+    - kong_ingress_install_crds | bool
+    - kong_ingress_crd_names | length > 0
+  tags: [verify, crds]
+
+# --- Admission webhook verification --------------------------
+- name: Read Kong admission webhook Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ kong_ingress_fullname }}-validation-webhook"
+    namespace: "{{ kong_ingress_namespace }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_webhook_service_result
+  when: kong_ingress_admission_webhook_enabled | bool
+  tags: [verify, webhook]
+
+- name: Assert Kong admission webhook Service exists
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_webhook_service_result.resources | default([]) | length > 0
+    fail_msg: >
+      Admission webhook Service '{{ kong_ingress_fullname }}-validation-webhook'
+      was not found in namespace '{{ kong_ingress_namespace }}'.
+    quiet: true
+  when: kong_ingress_admission_webhook_enabled | bool
+  tags: [verify, webhook]
+
+- name: Read Kong admission webhook Endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ kong_ingress_fullname }}-validation-webhook"
+    namespace: "{{ kong_ingress_namespace }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_webhook_endpoints_result
+  when: kong_ingress_admission_webhook_enabled | bool
+  tags: [verify, webhook]
+
+- name: Assert Kong admission webhook has ready endpoints
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_webhook_endpoints_result.resources | default([]) | length > 0
+      - >-
+        (kong_ingress_webhook_endpoints_result.resources[0].subsets | default([]))
+        | length > 0
+    fail_msg: >
+      Admission webhook Endpoints '{{ kong_ingress_fullname }}-validation-webhook'
+      has no ready subsets.
+    quiet: true
+  when: kong_ingress_admission_webhook_enabled | bool
+  tags: [verify, webhook]
+
+- name: Read Kong ValidatingWebhookConfiguration
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: "{{ kong_ingress_fullname }}-{{ kong_ingress_namespace }}-validations"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_webhook_config_result
+  when: kong_ingress_admission_webhook_enabled | bool
+  tags: [verify, webhook]
+
+- name: Assert Kong ValidatingWebhookConfiguration exists
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_webhook_config_result.resources | default([]) | length > 0
+    fail_msg: >
+      ValidatingWebhookConfiguration
+      '{{ kong_ingress_fullname }}-{{ kong_ingress_namespace }}-validations'
+      was not found.
+    quiet: true
+  when: kong_ingress_admission_webhook_enabled | bool
+  tags: [verify, webhook]
+
+# --- Admin API and metrics verification ----------------------
+- name: Read Kong admin Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ kong_ingress_fullname }}-admin"
+    namespace: "{{ kong_ingress_namespace }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_admin_service_result
+  when: kong_ingress_admin_api_enabled | bool
+  tags: [verify]
+
+- name: Assert Kong admin Service is internal ClusterIP
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_admin_service_result.resources | default([]) | length > 0
+      - >-
+        (kong_ingress_admin_service_result.resources[0].spec.type | default(''))
+        == 'ClusterIP'
+    fail_msg: >
+      Admin API Service '{{ kong_ingress_fullname }}-admin' was not found or is
+      not ClusterIP. This role only exposes Admin API internally.
+    quiet: true
+  when: kong_ingress_admin_api_enabled | bool
+  tags: [verify]
+
+- name: Read Kong metrics Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ kong_ingress_fullname }}-metrics"
+    namespace: "{{ kong_ingress_namespace }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_metrics_service_result
+  tags: [verify]
+
+- name: Assert Kong metrics Service exists
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_metrics_service_result.resources | default([]) | length > 0
+    fail_msg: >
+      Metrics Service '{{ kong_ingress_fullname }}-metrics' was not found in
+      namespace '{{ kong_ingress_namespace }}'.
+    quiet: true
+  tags: [verify]
+
+- name: Read Kong ServiceMonitor
+  kubernetes.core.k8s_info:
+    api_version: monitoring.coreos.com/v1
+    kind: ServiceMonitor
+    name: "{{ kong_ingress_fullname }}"
+    namespace: >-
+      {{ kong_ingress_service_monitor_namespace
+         if kong_ingress_service_monitor_namespace | length > 0
+         else kong_ingress_namespace }}
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_service_monitor_result
+  failed_when: false
+  when: kong_ingress_service_monitor_enabled | bool
+  tags: [verify]
+
+- name: Assert Kong ServiceMonitor exists
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_service_monitor_result.resources | default([]) | length > 0
+    fail_msg: >
+      ServiceMonitor '{{ kong_ingress_fullname }}' was not found. Ensure
+      Prometheus Operator CRDs are installed before enabling
+      'kong_ingress_service_monitor_enabled'.
+    quiet: true
+  when: kong_ingress_service_monitor_enabled | bool
+  tags: [verify]

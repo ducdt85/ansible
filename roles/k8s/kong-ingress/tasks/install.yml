@@ -1,0 +1,65 @@
+---
+# ============================================================
+# roles/k8s/kong-ingress/tasks/install.yml
+# Detect stale Helm releases, then delegate chart install to base/helm
+# ============================================================
+
+# Failed/uninstalling releases block `helm upgrade -i` with a cryptic
+# "has no deployed releases" error; fail fast with an actionable message.
+- name: Read existing Kong Ingress Controller Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ kong_ingress_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ kong_ingress_release_name }}"
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_release_secrets
+  failed_when: false
+  tags: [install]
+
+- name: Determine current Kong Ingress Controller Helm release status
+  ansible.builtin.set_fact:
+    kong_ingress_release_status: >-
+      {%- set secrets = kong_ingress_release_secrets.resources | default([]) -%}
+      {%- if secrets | length == 0 -%}
+      absent
+      {%- else -%}
+      {%- set latest = secrets | map(attribute='metadata.labels.version') | map('int') | max -%}
+      {{ secrets | selectattr('metadata.labels.version', 'equalto', latest | string)
+         | map(attribute='metadata.labels.status') | list | first }}
+      {%- endif -%}
+  tags: [install]
+
+- name: Assert Kong Ingress Controller Helm release is not stuck in a stale state
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_release_status not in ['failed', 'uninstalling']
+    fail_msg: >-
+      Helm release '{{ kong_ingress_release_name }}' is stuck in stale state
+      '{{ kong_ingress_release_status }}'. Run the role with
+      '--tags uninstall' to clean it up, then run the playbook again.
+    quiet: true
+  tags: [install]
+
+- name: Deploy Kong Ingress Controller Helm chart via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ kong_ingress_release_name }}"
+    helm_base_namespace: "{{ kong_ingress_namespace }}"
+    helm_base_create_namespace: true
+    helm_base_state: "present"
+    helm_base_repo_name: "{{ kong_ingress_chart_repo_name }}"
+    helm_base_repo_url: "{{ kong_ingress_chart_repo_url }}"
+    helm_base_chart_ref: "{{ kong_ingress_chart_ref }}"
+    helm_base_chart_version: "{{ kong_ingress_chart_version }}"
+    helm_base_kubeconfig: "{{ kong_ingress_kubeconfig }}"
+    helm_base_context: "{{ kong_ingress_kube_context }}"
+    helm_base_values: "{{ kong_ingress_values }}"
+    helm_base_atomic: "{{ kong_ingress_atomic }}"
+    helm_base_wait: "{{ kong_ingress_wait }}"
+    helm_base_wait_timeout: "{{ kong_ingress_wait_timeout }}"
+  tags: [install]

@@ -1,0 +1,76 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/tasks/configure.yml
+# Wait for controller workload, Service and admission webhook readiness
+# ============================================================
+
+# Deployment is the default workload kind
+- name: Wait for Ingress-NGINX controller Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ ingress_nginx_fullname }}-controller"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_controller_deployment_status
+  until: >
+    ingress_nginx_controller_deployment_status.resources | length > 0 and
+    (ingress_nginx_controller_deployment_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (ingress_nginx_controller_deployment_status.resources[0].status.availableReplicas | default(0))
+      == (ingress_nginx_controller_deployment_status.resources[0].status.replicas | default(0))
+  retries: "{{ ingress_nginx_controller_wait_retries }}"
+  delay: "{{ ingress_nginx_controller_wait_delay }}"
+  when: ingress_nginx_kind == 'Deployment'
+  tags: [configure]
+
+# DaemonSet is commonly paired with hostNetwork or one-pod-per-node topologies
+- name: Wait for Ingress-NGINX controller DaemonSet to become ready
+  kubernetes.core.k8s_info:
+    kind: DaemonSet
+    name: "{{ ingress_nginx_fullname }}-controller"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_controller_daemonset_status
+  until: >
+    ingress_nginx_controller_daemonset_status.resources | length > 0 and
+    (ingress_nginx_controller_daemonset_status.resources[0].status.numberReady | default(0)) >= 1 and
+    (ingress_nginx_controller_daemonset_status.resources[0].status.numberReady | default(0))
+      == (ingress_nginx_controller_daemonset_status.resources[0].status.desiredNumberScheduled | default(0))
+  retries: "{{ ingress_nginx_controller_wait_retries }}"
+  delay: "{{ ingress_nginx_controller_wait_delay }}"
+  when: ingress_nginx_kind == 'DaemonSet'
+  tags: [configure]
+
+# The controller Service must have ready endpoints before routing traffic
+- name: Wait for Ingress-NGINX controller Service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ ingress_nginx_fullname }}-controller"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_service_endpoints
+  until: >
+    ingress_nginx_service_endpoints.resources | length > 0 and
+    (ingress_nginx_service_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ ingress_nginx_controller_wait_retries }}"
+  delay: "{{ ingress_nginx_controller_wait_delay }}"
+  tags: [configure]
+
+# Admission webhook must be reachable before accepting Ingress mutations
+- name: Wait for Ingress-NGINX admission webhook endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ ingress_nginx_fullname }}-controller-admission"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_webhook_endpoints
+  until: >
+    ingress_nginx_webhook_endpoints.resources | length > 0 and
+    (ingress_nginx_webhook_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ ingress_nginx_controller_wait_retries }}"
+  delay: "{{ ingress_nginx_controller_wait_delay }}"
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [configure]

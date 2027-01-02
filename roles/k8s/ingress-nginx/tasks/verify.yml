@@ -1,0 +1,229 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/tasks/verify.yml
+# Confirm controller, Service, IngressClass, webhook and monitoring resources
+# ============================================================
+
+- name: Read Ingress-NGINX controller workload
+  kubernetes.core.k8s_info:
+    kind: "{{ ingress_nginx_kind }}"
+    name: "{{ ingress_nginx_fullname }}-controller"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_workload_result
+  tags: [verify]
+
+- name: Assert Ingress-NGINX controller Deployment is ready
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_workload_result.resources | default([]) | length > 0
+      - (ingress_nginx_workload_result.resources[0].status.availableReplicas | default(0)) >= 1
+      - >-
+        (ingress_nginx_workload_result.resources[0].status.availableReplicas | default(0))
+        == (ingress_nginx_workload_result.resources[0].status.replicas | default(0))
+    fail_msg: >
+      Deployment '{{ ingress_nginx_fullname }}-controller' was not found or is
+      not fully available in namespace '{{ ingress_nginx_namespace }}'.
+    quiet: true
+  when: ingress_nginx_kind == 'Deployment'
+  tags: [verify]
+
+- name: Assert Ingress-NGINX controller DaemonSet is ready
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_workload_result.resources | default([]) | length > 0
+      - (ingress_nginx_workload_result.resources[0].status.numberReady | default(0)) >= 1
+      - >-
+        (ingress_nginx_workload_result.resources[0].status.numberReady | default(0))
+        == (ingress_nginx_workload_result.resources[0].status.desiredNumberScheduled | default(0))
+    fail_msg: >
+      DaemonSet '{{ ingress_nginx_fullname }}-controller' was not found or has
+      pods that are not ready in namespace '{{ ingress_nginx_namespace }}'.
+    quiet: true
+  when: ingress_nginx_kind == 'DaemonSet'
+  tags: [verify]
+
+- name: Read Ingress-NGINX controller Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ ingress_nginx_fullname }}-controller"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_service_result
+  tags: [verify]
+
+- name: Assert Ingress-NGINX controller Service exists
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_service_result.resources | default([]) | length > 0
+    fail_msg: >
+      Service '{{ ingress_nginx_fullname }}-controller' was not found in
+      namespace '{{ ingress_nginx_namespace }}'.
+    quiet: true
+  tags: [verify]
+
+# IngressClass is cluster-scoped; assert ownership and default-class state
+- name: Read Ingress-NGINX IngressClass
+  kubernetes.core.k8s_info:
+    api_version: networking.k8s.io/v1
+    kind: IngressClass
+    name: "{{ ingress_nginx_ingress_class }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_class_result
+  tags: [verify]
+
+- name: Assert Ingress-NGINX IngressClass exists and belongs to the controller
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_class_result.resources | default([]) | length > 0
+      - >-
+        (ingress_nginx_class_result.resources[0].spec.controller | default(''))
+        == ingress_nginx_ingress_class_controller
+    fail_msg: >
+      IngressClass '{{ ingress_nginx_ingress_class }}' was not found or its
+      controller does not equal '{{ ingress_nginx_ingress_class_controller }}'.
+    quiet: true
+  tags: [verify]
+
+- name: Assert IngressClass default annotation matches configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ingress_nginx_ingress_class_default | bool) ==
+        (((((ingress_nginx_class_result.resources[0].metadata.annotations | default({}))
+            ['ingressclass.kubernetes.io/is-default-class'] | default('false'))
+          | string | lower) == 'true'))
+    fail_msg: >
+      IngressClass '{{ ingress_nginx_ingress_class }}' default annotation does
+      not match 'ingress_nginx_ingress_class_default={{ ingress_nginx_ingress_class_default }}'.
+    quiet: true
+  tags: [verify]
+
+# --- Admission webhook verification --------------------------
+- name: Read Ingress-NGINX admission webhook Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ ingress_nginx_fullname }}-controller-admission"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_webhook_service_result
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [verify]
+
+- name: Assert Ingress-NGINX admission webhook Service exists
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_webhook_service_result.resources | default([]) | length > 0
+    fail_msg: >
+      Admission webhook Service
+      '{{ ingress_nginx_fullname }}-controller-admission' was not found in
+      namespace '{{ ingress_nginx_namespace }}'.
+    quiet: true
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [verify]
+
+- name: Read Ingress-NGINX admission webhook Endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ ingress_nginx_fullname }}-controller-admission"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_webhook_endpoints_result
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [verify]
+
+- name: Assert Ingress-NGINX admission webhook has ready endpoints
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_webhook_endpoints_result.resources | default([]) | length > 0
+      - >-
+        (ingress_nginx_webhook_endpoints_result.resources[0].subsets | default([]))
+        | length > 0
+    fail_msg: >
+      Admission webhook Endpoints
+      '{{ ingress_nginx_fullname }}-controller-admission' has no ready subsets.
+    quiet: true
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [verify]
+
+- name: Read Ingress-NGINX ValidatingWebhookConfiguration
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: "{{ ingress_nginx_fullname }}-admission"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_webhook_config_result
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [verify]
+
+- name: Assert Ingress-NGINX ValidatingWebhookConfiguration exists
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_webhook_config_result.resources | default([]) | length > 0
+    fail_msg: >
+      ValidatingWebhookConfiguration '{{ ingress_nginx_fullname }}-admission'
+      was not found.
+    quiet: true
+  when: ingress_nginx_admission_webhook_enabled | bool
+  tags: [verify]
+
+# --- Metrics / ServiceMonitor verification -------------------
+- name: Read Ingress-NGINX metrics Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ ingress_nginx_fullname }}-controller-metrics"
+    namespace: "{{ ingress_nginx_namespace }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_metrics_service_result
+  when:
+    - ingress_nginx_metrics_enabled | bool
+    - ingress_nginx_metrics_service_enabled | bool
+  tags: [verify]
+
+- name: Assert Ingress-NGINX metrics Service exists
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_metrics_service_result.resources | default([]) | length > 0
+    fail_msg: >
+      Metrics Service '{{ ingress_nginx_fullname }}-controller-metrics' was not
+      found in namespace '{{ ingress_nginx_namespace }}'.
+    quiet: true
+  when:
+    - ingress_nginx_metrics_enabled | bool
+    - ingress_nginx_metrics_service_enabled | bool
+  tags: [verify]
+
+- name: Read Ingress-NGINX ServiceMonitor
+  kubernetes.core.k8s_info:
+    api_version: monitoring.coreos.com/v1
+    kind: ServiceMonitor
+    name: "{{ ingress_nginx_fullname }}-controller"
+    namespace: >-
+      {{ ingress_nginx_service_monitor_namespace
+         if ingress_nginx_service_monitor_namespace | length > 0
+         else ingress_nginx_namespace }}
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_service_monitor_result
+  failed_when: false
+  when: ingress_nginx_service_monitor_enabled | bool
+  tags: [verify]
+
+- name: Assert Ingress-NGINX ServiceMonitor exists
+  ansible.builtin.assert:
+    that:
+      - ingress_nginx_service_monitor_result.resources | default([]) | length > 0
+    fail_msg: >
+      ServiceMonitor '{{ ingress_nginx_fullname }}-controller' was not found.
+      Ensure Prometheus Operator CRDs are installed before enabling
+      'ingress_nginx_service_monitor_enabled'.
+    quiet: true
+  when: ingress_nginx_service_monitor_enabled | bool
+  tags: [verify]

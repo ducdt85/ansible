@@ -1,0 +1,28 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/meta/main.yml
+# Role metadata, Galaxy info and dependencies
+# ============================================================
+galaxy_info:
+  role_name: ingress_nginx
+  author: DevOps Platform Team
+  description: >-
+    Install and configure the Ingress-NGINX Controller on Kubernetes via the
+    official Helm chart using the shared base/helm role, including admission
+    webhook, IngressClass, exposure and monitoring options.
+  company: ITLabVN
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: GenericLinux
+      versions:
+        - all
+  galaxy_tags:
+    - kubernetes
+    - ingress
+    - nginx
+    - networking
+    - helm
+
+# base/helm is invoked via include_role in tasks/install.yml for scoped vars
+dependencies: []

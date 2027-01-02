@@ -1,0 +1,212 @@
+---
+# ============================================================
+# roles/k8s/kong-ingress/tasks/preflight.yml
+# Validate inputs and IngressClass compatibility before touching the cluster
+# ============================================================
+
+- name: Assert Kong Ingress Controller configuration is valid
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_enabled is boolean
+      - kong_ingress_state in ['present', 'absent']
+      - kong_ingress_chart_version | length > 0
+      - kong_ingress_namespace | length > 0
+      - kong_ingress_release_name | length > 0
+      - kong_ingress_fullname | length > 0
+      - kong_ingress_replica_count | int >= 1
+      - kong_ingress_database_mode in ['dbless', 'database']
+      - kong_ingress_database_port | int >= 1 and kong_ingress_database_port | int <= 65535
+      - kong_ingress_postgresql_enabled is boolean
+      - kong_ingress_env_from is sequence
+      - kong_ingress_env_from is not string
+      - kong_ingress_install_crds is boolean
+      - kong_ingress_crd_names is sequence
+      - kong_ingress_crd_names is not string
+      - kong_ingress_ingress_class | length > 0
+      - kong_ingress_ingress_class_controller | length > 0
+      - kong_ingress_create_ingress_class is boolean
+      - kong_ingress_ingress_class_default is boolean
+      - not (kong_ingress_ingress_class_default | bool) or (kong_ingress_create_ingress_class | bool)
+      - kong_ingress_ingress_class_annotations is mapping
+      - kong_ingress_watch_namespaces is sequence
+      - kong_ingress_watch_namespaces is not string
+      - kong_ingress_admission_webhook_enabled is boolean
+      - kong_ingress_admission_webhook_failure_policy in ['Fail', 'Ignore']
+      - kong_ingress_proxy_service_type in ['LoadBalancer', 'NodePort', 'ClusterIP']
+      - kong_ingress_proxy_load_balancer_source_ranges is sequence
+      - kong_ingress_proxy_load_balancer_source_ranges is not string
+      - kong_ingress_proxy_external_traffic_policy in ['', 'Local', 'Cluster']
+      - kong_ingress_proxy_annotations is mapping
+      - kong_ingress_proxy_http_enabled is boolean
+      - kong_ingress_proxy_tls_enabled is boolean
+      - (kong_ingress_proxy_http_enabled | bool) or (kong_ingress_proxy_tls_enabled | bool)
+      - >-
+        kong_ingress_proxy_http_service_port | int >= 1 and
+        kong_ingress_proxy_http_service_port | int <= 65535
+      - >-
+        kong_ingress_proxy_http_container_port | int >= 1 and
+        kong_ingress_proxy_http_container_port | int <= 65535
+      - >-
+        kong_ingress_proxy_tls_service_port | int >= 1 and
+        kong_ingress_proxy_tls_service_port | int <= 65535
+      - >-
+        kong_ingress_proxy_tls_container_port | int >= 1 and
+        kong_ingress_proxy_tls_container_port | int <= 65535
+      - kong_ingress_admin_api_enabled is boolean
+      - kong_ingress_manager_enabled is boolean
+      - kong_ingress_service_monitor_enabled is boolean
+      - kong_ingress_service_monitor_labels is mapping
+      - kong_ingress_service_monitor_interval | length > 0
+      - kong_ingress_atomic is boolean
+      - kong_ingress_wait is boolean
+      - kong_ingress_uninstall_delete_crds is boolean
+      - kong_ingress_uninstall_delete_namespace is boolean
+      - kong_ingress_uninstall_disable_hook is boolean
+      - kong_ingress_values is mapping
+    fail_msg: >
+      Invalid Kong Ingress Controller configuration. Check state, pinned chart
+      version, release/fullname, database mode, CRD/IngressClass settings,
+      proxy exposure and monitoring flags.
+    quiet: true
+  tags: [preflight]
+
+# Database mode requires either the bundled PostgreSQL or external connection details
+- name: Assert Kong database mode settings are consistent
+  ansible.builtin.assert:
+    that:
+      - >-
+        not (kong_ingress_postgresql_enabled | bool) or
+        kong_ingress_database_mode == 'database'
+      - >-
+        kong_ingress_database_mode != 'database' or
+        (kong_ingress_postgresql_enabled | bool) or
+        (kong_ingress_database_host | length > 0 and
+         kong_ingress_database_name | length > 0 and
+         kong_ingress_database_user | length > 0 and
+         (kong_ingress_database_password_secret_name | length > 0 or
+          kong_ingress_env_from | length > 0))
+      - >-
+        kong_ingress_database_password_secret_name | length == 0 or
+        kong_ingress_database_password_secret_key | length > 0
+      - >-
+        not (kong_ingress_postgresql_enabled | bool) or
+        (kong_ingress_postgresql_image_repository | length > 0 and
+         kong_ingress_postgresql_image_tag | length > 0)
+    fail_msg: >
+      Database-backed mode requires either 'kong_ingress_postgresql_enabled=true'
+      or an external PostgreSQL host, database, user and password secret (or
+      'kong_ingress_env_from'). 'dbless' mode cannot use the bundled PostgreSQL.
+    quiet: true
+  tags: [preflight]
+
+# CRD names become assertion targets during readiness waits
+- name: Assert Kong CRD names are unique
+  ansible.builtin.assert:
+    that:
+      - kong_ingress_crd_names | length == kong_ingress_crd_names | unique | length
+    fail_msg: "Duplicate names detected in 'kong_ingress_crd_names'."
+    quiet: true
+  when: kong_ingress_crd_names | length > 0
+  tags: [preflight]
+
+# IngressClass default annotation must agree with the boolean toggle
+- name: Assert IngressClass annotations are consistent
+  ansible.builtin.assert:
+    that:
+      - >-
+        not ('ingressclass.kubernetes.io/is-default-class'
+             in kong_ingress_ingress_class_annotations) or
+        ((((kong_ingress_ingress_class_annotations
+            ['ingressclass.kubernetes.io/is-default-class'] | string | lower) == 'true'))
+         == (kong_ingress_ingress_class_default | bool))
+    fail_msg: >
+      'kong_ingress_ingress_class_annotations' sets the default IngressClass
+      annotation inconsistently with 'kong_ingress_ingress_class_default'.
+    quiet: true
+  tags: [preflight]
+
+# NodePorts must be in range, only used with LoadBalancer/NodePort services,
+# and must not collide
+- name: Assert Kong proxy node ports are valid
+  ansible.builtin.assert:
+    that:
+      - >-
+        (kong_ingress_proxy_http_node_port | string | length == 0) or
+        (kong_ingress_proxy_service_type in ['LoadBalancer', 'NodePort'] and
+         kong_ingress_proxy_http_node_port | int >= 30000 and
+         kong_ingress_proxy_http_node_port | int <= 32767)
+      - >-
+        (kong_ingress_proxy_tls_node_port | string | length == 0) or
+        (kong_ingress_proxy_service_type in ['LoadBalancer', 'NodePort'] and
+         kong_ingress_proxy_tls_node_port | int >= 30000 and
+         kong_ingress_proxy_tls_node_port | int <= 32767)
+      - >-
+        (kong_ingress_proxy_http_node_port | string | length == 0) or
+        (kong_ingress_proxy_tls_node_port | string | length == 0) or
+        (kong_ingress_proxy_http_node_port | int != kong_ingress_proxy_tls_node_port | int)
+    fail_msg: >
+      Kong proxy node ports must be empty or integers in 30000-32767, only set
+      with LoadBalancer/NodePort service types, and distinct from each other.
+    quiet: true
+  tags: [preflight]
+
+# Read existing IngressClasses to detect default-class and controller conflicts
+- name: Read existing IngressClass resources
+  kubernetes.core.k8s_info:
+    api_version: networking.k8s.io/v1
+    kind: IngressClass
+    kubeconfig: "{{ kong_ingress_kubeconfig if kong_ingress_kubeconfig | length > 0 else omit }}"
+    context: "{{ kong_ingress_kube_context if kong_ingress_kube_context | length > 0 else omit }}"
+  register: kong_ingress_existing_ingress_classes
+  failed_when: false
+  when:
+    - kong_ingress_state == 'present'
+    - "'uninstall' not in ansible_run_tags"
+  tags: [preflight]
+
+# An existing IngressClass with the target name must belong to Kong
+- name: Assert existing IngressClass belongs to Kong
+  ansible.builtin.assert:
+    that:
+      - (item.spec.controller | default('')) == kong_ingress_ingress_class_controller
+    fail_msg: >-
+      IngressClass '{{ kong_ingress_ingress_class }}' already exists with
+      controller '{{ item.spec.controller | default('') }}', expected
+      '{{ kong_ingress_ingress_class_controller }}'. Choose another
+      'kong_ingress_ingress_class' or remove the conflicting IngressClass.
+    quiet: true
+  loop: >-
+    {{ kong_ingress_existing_ingress_classes.resources | default([])
+       | selectattr('metadata.name', 'equalto', kong_ingress_ingress_class)
+       | list }}
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - kong_ingress_state == 'present'
+    - "'uninstall' not in ansible_run_tags"
+  tags: [preflight]
+
+# Kubernetes rejects ambiguous defaults; fail before Helm mutates the cluster
+- name: Assert no other default IngressClass conflicts
+  ansible.builtin.assert:
+    that:
+      - >-
+        item.metadata.name == kong_ingress_ingress_class or
+        (((item.metadata.annotations | default({}))
+          ['ingressclass.kubernetes.io/is-default-class'] | default('false'))
+         | string | lower) != 'true'
+    fail_msg: >-
+      Cannot mark IngressClass '{{ kong_ingress_ingress_class }}' as default
+      because IngressClass '{{ item.metadata.name }}' is already the cluster
+      default. Set 'kong_ingress_ingress_class_default=false' or remove the
+      other default IngressClass first.
+    quiet: true
+  loop: "{{ kong_ingress_existing_ingress_classes.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - kong_ingress_state == 'present'
+    - "'uninstall' not in ansible_run_tags"
+    - kong_ingress_create_ingress_class | bool
+    - kong_ingress_ingress_class_default | bool
+  tags: [preflight]

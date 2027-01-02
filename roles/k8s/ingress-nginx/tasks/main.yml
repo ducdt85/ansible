@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for Ingress-NGINX Controller
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [ingress-nginx, preflight, always]
+
+- name: Install Ingress-NGINX Controller Helm chart
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - ingress_nginx_enabled | bool
+    - ingress_nginx_state == 'present'
+  tags: [ingress-nginx, install]
+
+- name: Configure Ingress-NGINX Controller resources
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - ingress_nginx_enabled | bool
+    - ingress_nginx_state == 'present'
+  tags: [ingress-nginx, configure]
+
+- name: Verify Ingress-NGINX Controller resources
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - ingress_nginx_enabled | bool
+    - ingress_nginx_state == 'present'
+  tags: [ingress-nginx, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall Ingress-NGINX Controller
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - ingress_nginx_enabled | bool
+    - ingress_nginx_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [ingress-nginx, uninstall]

@@ -1,0 +1,260 @@
+---
+# ============================================================
+# roles/k8s/kong-ingress/defaults/main.yml
+# Default variables for Kong Ingress Controller (prefix: kong_ingress_)
+# ============================================================
+
+# Master switch for the role
+kong_ingress_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+kong_ingress_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Delete Kong CRDs (configuration.konghq.com) during uninstall.
+# Set false when CRDs are shared with another Kong installation.
+kong_ingress_uninstall_delete_crds: true
+# Delete the application namespace left behind by the chart
+kong_ingress_uninstall_delete_namespace: true
+# Skip chart pre-delete hook Jobs; the role cleans up CRDs/namespace itself
+kong_ingress_uninstall_disable_hook: true
+
+# --- Release identity ----------------------------------------
+kong_ingress_release_name: "kong"
+# Target Kubernetes namespace
+kong_ingress_namespace: "kong"
+# Resource name prefix via fullnameOverride; yields kong, kong-proxy,
+# kong-validation-webhook, kong-metrics and IngressClass named kong
+kong_ingress_fullname: "kong"
+
+# --- Helm chart repository & pinned version ------------------
+kong_ingress_chart_repo_name: "kong"
+kong_ingress_chart_repo_url: "https://charts.konghq.com"
+kong_ingress_chart_ref: "kong/kong"
+kong_ingress_chart_version: "3.4.2"
+
+# --- Workload ------------------------------------------------
+# Kong proxy and ingress-controller containers share one Deployment pod
+kong_ingress_replica_count: 2
+
+# --- Operating mode: DB-less vs database-backed --------------
+# 'dbless' (default, KONG_DATABASE=off) or 'database' (KONG_DATABASE=postgres)
+kong_ingress_database_mode: "dbless"
+# External PostgreSQL connection settings (used when database_mode == 'database')
+kong_ingress_database_host: ""
+kong_ingress_database_port: 5432
+kong_ingress_database_name: "kong"
+kong_ingress_database_user: "kong"
+# Existing Secret holding the PostgreSQL password (key: kong_ingress_database_password_secret_key)
+kong_ingress_database_password_secret_name: ""
+kong_ingress_database_password_secret_key: "password"
+# Optional envFrom entries for Kong proxy/init containers (ConfigMap/Secret refs)
+kong_ingress_env_from: []
+# Deploy the bundled Bitnami PostgreSQL subchart (database_mode must be 'database').
+# The chart requires an explicit PostgreSQL image when enabled because the
+# upstream default Bitnami image tags are no longer published.
+kong_ingress_postgresql_enabled: false
+kong_ingress_postgresql_image_registry: "docker.io"
+kong_ingress_postgresql_image_repository: ""
+kong_ingress_postgresql_image_tag: ""
+
+# --- CRDs (KongPlugin, KongConsumer, TCPIngress, ...) ---------
+# Render and upgrade Kong CRDs through the chart (recommended for upgrades)
+kong_ingress_install_crds: true
+# CRDs awaited (Established) before dependent resources deploy
+kong_ingress_crd_names:
+  - ingressclassparameterses.configuration.konghq.com
+  - kongclusterplugins.configuration.konghq.com
+  - kongconsumergroups.configuration.konghq.com
+  - kongconsumers.configuration.konghq.com
+  - kongcustomentities.configuration.konghq.com
+  - kongingresses.configuration.konghq.com
+  - konglicenses.configuration.konghq.com
+  - kongplugins.configuration.konghq.com
+  - kongupstreampolicies.configuration.konghq.com
+  - kongvaults.configuration.konghq.com
+  - tcpingresses.configuration.konghq.com
+  - udpingresses.configuration.konghq.com
+
+# --- IngressClass --------------------------------------------
+kong_ingress_ingress_class: "kong"
+# Value of IngressClass.spec.controller used by the Kong chart
+kong_ingress_ingress_class_controller: "ingress-controllers.konghq.com/kong"
+# Create the IngressClass resource with the chart
+kong_ingress_create_ingress_class: true
+# Mark this IngressClass as the cluster default; only one default class should exist
+kong_ingress_ingress_class_default: false
+# Extra annotations for the IngressClass resource
+kong_ingress_ingress_class_annotations: {}
+# Namespaces watched by the controller (empty watches all namespaces)
+kong_ingress_watch_namespaces: []
+
+# --- Admission webhook (kong-validation-webhook) -------------
+kong_ingress_admission_webhook_enabled: true
+# Failure policy when the webhook is unreachable: "Ignore" or "Fail"
+kong_ingress_admission_webhook_failure_policy: "Ignore"
+
+# --- Proxy Service exposure ----------------------------------
+# Service type: LoadBalancer, NodePort, or ClusterIP
+kong_ingress_proxy_service_type: "LoadBalancer"
+# Pre-allocated LoadBalancer IP for cloud providers that support it
+kong_ingress_proxy_load_balancer_ip: ""
+# LoadBalancer class when multiple LB implementations are installed
+kong_ingress_proxy_load_balancer_class: ""
+# CIDR allow-list for LoadBalancer traffic (empty allows all sources)
+kong_ingress_proxy_load_balancer_source_ranges: []
+# externalTrafficPolicy: "Local", "Cluster", or empty (Kubernetes default)
+kong_ingress_proxy_external_traffic_policy: ""
+# Service annotations, e.g. MetalLB: metallb.universe.tf/address-pool or loadBalancerIPs
+kong_ingress_proxy_annotations: {}
+# HTTP listener (port 80 -> containerPort 8000)
+kong_ingress_proxy_http_enabled: true
+kong_ingress_proxy_http_service_port: 80
+kong_ingress_proxy_http_container_port: 8000
+# Fixed HTTP NodePort (30000-32767) or empty for auto-allocation
+kong_ingress_proxy_http_node_port: ""
+# HTTPS listener (port 443 -> containerPort 8443)
+kong_ingress_proxy_tls_enabled: true
+kong_ingress_proxy_tls_service_port: 443
+kong_ingress_proxy_tls_container_port: 8443
+# Fixed HTTPS NodePort (30000-32767) or empty for auto-allocation
+kong_ingress_proxy_tls_node_port: ""
+
+# --- Admin API / Manager security ----------------------------
+# false binds Admin API to loopback only (127.0.0.1/[::1]) inside the pod.
+# true exposes it through an internal ClusterIP Service only; use kubectl
+# port-forward for access. Never exposed outside the cluster by this role.
+kong_ingress_admin_api_enabled: false
+# Kong Manager Service (Enterprise); disabled to avoid NodePort exposure
+kong_ingress_manager_enabled: false
+
+# --- Monitoring ----------------------------------------------
+# Create a Prometheus Operator ServiceMonitor for Kong and KIC metrics
+kong_ingress_service_monitor_enabled: false
+# Extra labels for ServiceMonitor discovery (e.g. release: kube-prometheus-stack)
+kong_ingress_service_monitor_labels: {}
+# Namespace for the ServiceMonitor (empty uses the release namespace)
+kong_ingress_service_monitor_namespace: ""
+kong_ingress_service_monitor_interval: "30s"
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+kong_ingress_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+kong_ingress_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+kong_ingress_atomic: true
+kong_ingress_wait: true
+kong_ingress_wait_timeout: "10m0s"
+
+# --- Readiness waits (CRDs/controller/proxy/webhook) ---------
+kong_ingress_controller_wait_retries: 30
+kong_ingress_controller_wait_delay: 10
+
+# --- Inline Helm values merged into the release --------------
+# Composed from the parameters above. Override only when a chart option is not
+# exposed; keep fullnameOverride aligned with kong_ingress_fullname.
+kong_ingress_values:
+  fullnameOverride: "{{ kong_ingress_fullname }}"
+  replicaCount: "{{ kong_ingress_replica_count }}"
+  deployment:
+    kong:
+      enabled: true
+    test:
+      enabled: false
+  env: >-
+    {{
+      {
+        'database': 'postgres' if kong_ingress_database_mode == 'database' else 'off',
+        'router_flavor': 'traditional',
+        'role': 'traditional'
+      }
+      | combine(
+        {
+          'pg_database': kong_ingress_database_name,
+          'pg_user': kong_ingress_database_user
+        } if kong_ingress_database_mode == 'database' else {}
+      )
+      | combine(
+        {
+          'pg_host': kong_ingress_database_host,
+          'pg_port': kong_ingress_database_port
+        } if (kong_ingress_database_mode == 'database'
+              and not (kong_ingress_postgresql_enabled | bool)) else {}
+      )
+    }}
+  customEnv: >-
+    {{
+      {
+        'KONG_PG_PASSWORD': {
+          'valueFrom': {
+            'secretKeyRef': {
+              'name': kong_ingress_database_password_secret_name,
+              'key': kong_ingress_database_password_secret_key
+            }
+          }
+        }
+      } if (kong_ingress_database_mode == 'database'
+            and not (kong_ingress_postgresql_enabled | bool)
+            and kong_ingress_database_password_secret_name | length > 0) else {}
+    }}
+  envFrom: "{{ kong_ingress_env_from }}"
+  ingressController:
+    enabled: true
+    installCRDs: "{{ kong_ingress_install_crds }}"
+    ingressClass: "{{ kong_ingress_ingress_class }}"
+    createIngressClass: "{{ kong_ingress_create_ingress_class }}"
+    ingressClassAnnotations: >-
+      {{
+        kong_ingress_ingress_class_annotations
+        | combine({
+            'ingressclass.kubernetes.io/is-default-class':
+              ('true' if kong_ingress_ingress_class_default | bool else 'false')
+          })
+      }}
+    watchNamespaces: "{{ kong_ingress_watch_namespaces }}"
+    admissionWebhook:
+      enabled: "{{ kong_ingress_admission_webhook_enabled }}"
+      failurePolicy: "{{ kong_ingress_admission_webhook_failure_policy }}"
+  admin:
+    enabled: "{{ kong_ingress_admin_api_enabled }}"
+    type: "ClusterIP"
+    http:
+      enabled: false
+    tls:
+      enabled: true
+  manager:
+    enabled: "{{ kong_ingress_manager_enabled }}"
+  proxy:
+    type: "{{ kong_ingress_proxy_service_type }}"
+    loadBalancerIP: "{{ kong_ingress_proxy_load_balancer_ip }}"
+    loadBalancerClass: "{{ kong_ingress_proxy_load_balancer_class }}"
+    loadBalancerSourceRanges: "{{ kong_ingress_proxy_load_balancer_source_ranges }}"
+    externalTrafficPolicy: "{{ kong_ingress_proxy_external_traffic_policy }}"
+    annotations: "{{ kong_ingress_proxy_annotations }}"
+    labels:
+      enable-metrics: "true"
+    http:
+      enabled: "{{ kong_ingress_proxy_http_enabled }}"
+      servicePort: "{{ kong_ingress_proxy_http_service_port }}"
+      containerPort: "{{ kong_ingress_proxy_http_container_port }}"
+      nodePort: "{{ kong_ingress_proxy_http_node_port }}"
+    tls:
+      enabled: "{{ kong_ingress_proxy_tls_enabled }}"
+      servicePort: "{{ kong_ingress_proxy_tls_service_port }}"
+      containerPort: "{{ kong_ingress_proxy_tls_container_port }}"
+      nodePort: "{{ kong_ingress_proxy_tls_node_port }}"
+  postgresql:
+    enabled: "{{ kong_ingress_postgresql_enabled }}"
+    image:
+      registry: "{{ kong_ingress_postgresql_image_registry }}"
+      repository: "{{ kong_ingress_postgresql_image_repository }}"
+      tag: "{{ kong_ingress_postgresql_image_tag }}"
+    auth:
+      username: "{{ kong_ingress_database_user }}"
+      database: "{{ kong_ingress_database_name }}"
+  serviceMonitor:
+    enabled: "{{ kong_ingress_service_monitor_enabled }}"
+    labels: "{{ kong_ingress_service_monitor_labels }}"
+    namespace: "{{ kong_ingress_service_monitor_namespace }}"
+    interval: "{{ kong_ingress_service_monitor_interval }}"

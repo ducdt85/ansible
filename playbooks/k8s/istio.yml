@@ -1,0 +1,25 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/staging/hosts playbooks/k8s/istio.yml -Dv \
+#   -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+#   --vault-password-file .vault_pass
+# Deploy and configure the Istio core sidecar mesh (base, istiod, optional
+# ingress gateway) on a cluster. Execution host must have Helm CLI and
+# kubeconfig access.
+# ============================================================
+- name: Deploy Istio core sidecar mesh on Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Istio mesh settings (override via -e as needed)
+    istio_namespace: "istio-system"
+    istio_chart_version: "1.32.2"
+    istio_gateway_enabled: true
+    istio_gateway_namespace: "istio-ingress"
+    istio_gateway_service_type: "LoadBalancer"
+    istio_gateway_service_annotations: {}
+
+  roles:
+    - role: k8s/istio  # noqa: role-name[path]

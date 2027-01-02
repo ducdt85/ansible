@@ -1,0 +1,23 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/staging/hosts playbooks/k8s/kong-ingress.yml -Dv \
+#   -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+#   --vault-password-file .vault_pass
+# Deploy and configure Kong Ingress Controller on a cluster.
+# Execution host must have Helm CLI and kubeconfig access.
+# ============================================================
+- name: Deploy Kong Ingress Controller on Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Kong settings (override via -e as needed)
+    kong_ingress_namespace: "kong"
+    kong_ingress_database_mode: "dbless"
+    kong_ingress_proxy_service_type: "LoadBalancer"
+    kong_ingress_ingress_class_default: false
+    kong_ingress_service_monitor_enabled: false
+
+  roles:
+    - role: k8s/kong-ingress  # noqa: role-name[path]

@@ -1,0 +1,144 @@
+---
+# ============================================================
+# roles/k8s/istio/tasks/configure.yml
+# Idempotent readiness waits for CRDs, control plane, webhooks and gateway
+# ============================================================
+
+- name: Wait for Istio CRDs to become Established
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: "{{ item }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_crd_status
+  until: >
+    istio_crd_status.resources | length > 0 and
+    ((istio_crd_status.resources[0].status.conditions | default([]))
+      | selectattr('type', 'equalto', 'Established')
+      | selectattr('status', 'equalto', 'True') | list | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  loop: "{{ istio_crd_names }}"
+  loop_control:
+    label: "{{ item }}"
+  when: istio_crd_names | length > 0
+  tags: [configure, crds]
+
+- name: Wait for istiod Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: istiod
+    namespace: "{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_istiod_deployment_status
+  until: >
+    istio_istiod_deployment_status.resources | length > 0 and
+    (istio_istiod_deployment_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (istio_istiod_deployment_status.resources[0].status.availableReplicas | default(0))
+      == (istio_istiod_deployment_status.resources[0].status.replicas | default(0))
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [configure]
+
+- name: Wait for istiod Service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: istiod
+    namespace: "{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_istiod_endpoints
+  until: >
+    istio_istiod_endpoints.resources | length > 0 and
+    (istio_istiod_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [configure, webhook]
+
+- name: Wait for Istio sidecar injector webhook CA bundle
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: MutatingWebhookConfiguration
+    name: istio-sidecar-injector
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_injector_webhook_status
+  until: >
+    istio_injector_webhook_status.resources | length > 0 and
+    (istio_injector_webhook_status.resources[0].webhooks | default([])) | length > 0 and
+    ((istio_injector_webhook_status.resources[0].webhooks[0].clientConfig.caBundle
+      | default('')) | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [configure, webhook]
+
+- name: Wait for Istio validation webhook CA bundle
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: "istio-validator-{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_validator_webhook_status
+  until: >
+    istio_validator_webhook_status.resources | length > 0 and
+    (istio_validator_webhook_status.resources[0].webhooks | default([])) | length > 0 and
+    ((istio_validator_webhook_status.resources[0].webhooks[0].clientConfig.caBundle
+      | default('')) | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [configure, webhook]
+
+- name: Wait for Istio default validator webhook CA bundle
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: istiod-default-validator
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_default_validator_webhook_status
+  until: >
+    istio_default_validator_webhook_status.resources | length > 0 and
+    (istio_default_validator_webhook_status.resources[0].webhooks | default([])) | length > 0 and
+    ((istio_default_validator_webhook_status.resources[0].webhooks[0].clientConfig.caBundle
+      | default('')) | length) > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  tags: [configure, webhook]
+
+# --- Optional ingress gateway readiness ----------------------
+- name: Wait for Istio ingress gateway Deployment to become ready
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ istio_gateway_release_name }}"
+    namespace: "{{ istio_gateway_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_gateway_deployment_status
+  until: >
+    istio_gateway_deployment_status.resources | length > 0 and
+    (istio_gateway_deployment_status.resources[0].status.availableReplicas | default(0)) >= 1 and
+    (istio_gateway_deployment_status.resources[0].status.availableReplicas | default(0))
+      == (istio_gateway_deployment_status.resources[0].status.replicas | default(0))
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  when: istio_gateway_enabled | bool
+  tags: [configure, gateway]
+
+- name: Wait for Istio ingress gateway Service endpoints
+  kubernetes.core.k8s_info:
+    kind: Endpoints
+    name: "{{ istio_gateway_release_name }}"
+    namespace: "{{ istio_gateway_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_gateway_endpoints
+  until: >
+    istio_gateway_endpoints.resources | length > 0 and
+    (istio_gateway_endpoints.resources[0].subsets | default([])) | length > 0
+  retries: "{{ istio_wait_retries }}"
+  delay: "{{ istio_wait_delay }}"
+  when: istio_gateway_enabled | bool
+  tags: [configure, gateway]

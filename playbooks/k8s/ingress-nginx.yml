@@ -1,0 +1,23 @@
+---
+# ============================================================
+# ansible-playbook -i inventories/staging/hosts playbooks/k8s/ingress-nginx.yml -Dv \
+#   -e "ansible_ssh_pass=autodeploy ansible_become_pass=autodeploy" \
+#   --vault-password-file .vault_pass
+# Deploy and configure the Ingress-NGINX Controller on a cluster.
+# Execution host must have Helm CLI and kubeconfig access.
+# ============================================================
+- name: Deploy Ingress-NGINX Controller on Kubernetes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Controller settings (override via -e as needed)
+    ingress_nginx_namespace: "ingress-nginx"
+    ingress_nginx_service_type: "LoadBalancer"
+    ingress_nginx_ingress_class_default: false
+    ingress_nginx_metrics_enabled: true
+    ingress_nginx_service_monitor_enabled: false
+
+  roles:
+    - role: k8s/ingress-nginx  # noqa: role-name[path]

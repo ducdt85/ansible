@@ -1,0 +1,38 @@
+---
+# ============================================================
+# roles/k8s/istio/tasks/main.yml
+# Orchestrates preflight, install, configure, verify and uninstall
+# ============================================================
+
+- name: Run preflight validation for Istio
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [istio, preflight, always]
+
+- name: Install Istio core charts
+  ansible.builtin.import_tasks: install.yml
+  when:
+    - istio_enabled | bool
+    - istio_state == 'present'
+  tags: [istio, install]
+
+- name: Configure Istio resources
+  ansible.builtin.import_tasks: configure.yml
+  when:
+    - istio_enabled | bool
+    - istio_state == 'present'
+  tags: [istio, configure]
+
+- name: Verify Istio resources
+  ansible.builtin.import_tasks: verify.yml
+  when:
+    - istio_enabled | bool
+    - istio_state == 'present'
+  tags: [istio, verify]
+
+# Uninstall runs when state is 'absent' or explicitly via `--tags uninstall`
+- name: Uninstall Istio
+  ansible.builtin.import_tasks: uninstall.yml
+  when:
+    - istio_enabled | bool
+    - istio_state == 'absent' or 'uninstall' in ansible_run_tags
+  tags: [istio, uninstall]

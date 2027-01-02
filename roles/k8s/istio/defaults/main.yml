@@ -1,0 +1,196 @@
+---
+# ============================================================
+# roles/k8s/istio/defaults/main.yml
+# Default variables for Istio core sidecar mesh (prefix: istio_)
+# Scope: istio/base -> istio/istiod -> optional istio/gateway.
+# Does not deploy Ambient Mode (CNI/ztunnel) or observability addons.
+# ============================================================
+
+# Master switch for the role
+istio_enabled: true
+
+# Desired state: 'present' (install/configure/verify) or 'absent' (uninstall)
+istio_state: "present"
+
+# --- Uninstall behavior --------------------------------------
+# Delete Istio CRDs (*.istio.io) during uninstall (cascades Istio CRs)
+istio_uninstall_delete_crds: true
+# Delete the control-plane and gateway namespaces on uninstall
+istio_uninstall_delete_namespace: true
+# Skip chart pre-delete hook Jobs during Helm uninstall
+istio_uninstall_disable_hook: true
+
+# --- Helm chart repository & pinned version ------------------
+# All Istio charts are released with the same version
+istio_chart_repo_name: "istio"
+istio_chart_repo_url: "https://istio-release.storage.googleapis.com/charts"
+istio_chart_version: "1.32.2"
+istio_base_chart_ref: "istio/base"
+istio_istiod_chart_ref: "istio/istiod"
+istio_gateway_chart_ref: "istio/gateway"
+
+# --- Namespaces & release identities -------------------------
+# Control-plane namespace (istio-system) and chart release names
+istio_namespace: "istio-system"
+istio_base_release_name: "istio-base"
+istio_istiod_release_name: "istiod"
+# Optional ingress gateway chart toggle, namespace and release name
+istio_gateway_enabled: true
+istio_gateway_namespace: "istio-ingress"
+istio_gateway_release_name: "istio-ingressgateway"
+
+# --- CRDs (istio/base) ---------------------------------------
+# CRDs emitted by the base chart and awaited (Established) before istiod
+istio_crd_names:
+  - authorizationpolicies.security.istio.io
+  - destinationrules.networking.istio.io
+  - envoyfilters.networking.istio.io
+  - gateways.networking.istio.io
+  - peerauthentications.security.istio.io
+  - proxyconfigs.networking.istio.io
+  - requestauthentications.security.istio.io
+  - serviceentries.networking.istio.io
+  - sidecars.networking.istio.io
+  - telemetries.telemetry.istio.io
+  - trafficextensions.extensions.istio.io
+  - virtualservices.networking.istio.io
+  - wasmplugins.extensions.istio.io
+  - workloadentries.networking.istio.io
+  - workloadgroups.networking.istio.io
+
+# --- Control plane (istiod) ----------------------------------
+# meshConfig overrides merged into the chart defaults
+istio_mesh_config: {}
+# Default sidecar proxy resource requests/limits (global.proxy.resources)
+istio_sidecar_resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  limits:
+    cpu: "2000m"
+    memory: "1024Mi"
+# istiod control-plane resources
+istio_istiod_resources:
+  requests:
+    cpu: "500m"
+    memory: "2048Mi"
+
+# --- Ingress gateway exposure (optional) ---------------------
+# Service type: LoadBalancer, NodePort, or ClusterIP
+istio_gateway_service_type: "LoadBalancer"
+# Service annotations, e.g. MetalLB: metallb.universe.tf/address-pool or loadBalancerIPs
+istio_gateway_service_annotations: {}
+# Pre-allocated LoadBalancer IP for cloud providers that support it
+istio_gateway_load_balancer_ip: ""
+# LoadBalancer class when multiple LB implementations are installed
+istio_gateway_load_balancer_class: ""
+# CIDR allow-list for LoadBalancer traffic
+istio_gateway_load_balancer_source_ranges: []
+# externalTrafficPolicy: "Local", "Cluster", or empty (Kubernetes default)
+istio_gateway_external_traffic_policy: ""
+# Service ports for HTTP/HTTPS listeners
+istio_gateway_http_port: 80
+istio_gateway_https_port: 443
+# Fixed NodePorts (30000-32767) or empty for auto-allocation
+istio_gateway_http_node_port: ""
+istio_gateway_https_node_port: ""
+# Gateway workload scaling
+istio_gateway_replica_count: 2
+istio_gateway_autoscaling_enabled: false
+# Gateway proxy resources
+istio_gateway_resources:
+  requests:
+    cpu: "100m"
+    memory: "128Mi"
+  limits:
+    cpu: "2000m"
+    memory: "1024Mi"
+
+# --- Inline Helm values per chart ----------------------------
+# Composed from the parameters above; override a chart dict only for options
+# not exposed here. Keep the default revision ("default") for readiness checks.
+istio_base_values:
+  defaultRevision: "default"
+  global:
+    istioNamespace: "{{ istio_namespace }}"
+
+istio_istiod_values:
+  revision: ""
+  global:
+    istioNamespace: "{{ istio_namespace }}"
+    proxy:
+      resources: "{{ istio_sidecar_resources }}"
+  resources: "{{ istio_istiod_resources }}"
+  meshConfig: "{{ istio_mesh_config }}"
+
+istio_gateway_values:
+  replicaCount: "{{ istio_gateway_replica_count }}"
+  autoscaling:
+    enabled: "{{ istio_gateway_autoscaling_enabled }}"
+  service: >-
+    {{
+      {
+        'type': istio_gateway_service_type,
+        'loadBalancerIP': istio_gateway_load_balancer_ip,
+        'loadBalancerSourceRanges': istio_gateway_load_balancer_source_ranges,
+        'externalTrafficPolicy': istio_gateway_external_traffic_policy,
+        'annotations': istio_gateway_service_annotations,
+        'ports': [
+          {
+            'name': 'status-port',
+            'port': 15021,
+            'protocol': 'TCP',
+            'targetPort': 15021
+          },
+          (
+            {
+              'name': 'http2',
+              'port': istio_gateway_http_port,
+              'protocol': 'TCP',
+              'targetPort': 80
+            } | combine(
+              {'nodePort': istio_gateway_http_node_port | int}
+              if istio_gateway_http_node_port | string | length > 0 else {}
+            )
+          ),
+          (
+            {
+              'name': 'https',
+              'port': istio_gateway_https_port,
+              'protocol': 'TCP',
+              'targetPort': 443
+            } | combine(
+              {'nodePort': istio_gateway_https_node_port | int}
+              if istio_gateway_https_node_port | string | length > 0 else {}
+            )
+          )
+        ]
+      } | combine(
+        {'loadBalancerClass': istio_gateway_load_balancer_class}
+        if istio_gateway_load_balancer_class | length > 0 else {}
+      )
+    }}
+  resources: "{{ istio_gateway_resources }}"
+
+# --- Helm releases tracked by install/uninstall -------------
+istio_helm_releases:
+  - name: "{{ istio_base_release_name }}"
+    namespace: "{{ istio_namespace }}"
+  - name: "{{ istio_istiod_release_name }}"
+    namespace: "{{ istio_namespace }}"
+  - name: "{{ istio_gateway_release_name }}"
+    namespace: "{{ istio_gateway_namespace }}"
+
+# --- Kubernetes connection -----------------------------------
+# Empty values fall back to KUBECONFIG env var or ~/.kube/config
+istio_kubeconfig: "{{ lookup('env', 'KUBECONFIG') | default('', true) }}"
+istio_kube_context: ""
+
+# --- Helm deployment behavior --------------------------------
+istio_atomic: true
+istio_wait: true
+istio_wait_timeout: "10m0s"
+
+# --- Readiness waits (CRDs/istiod/webhooks/gateway) ----------
+istio_wait_retries: 30
+istio_wait_delay: 10

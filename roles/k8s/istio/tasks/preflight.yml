@@ -1,0 +1,102 @@
+---
+# ============================================================
+# roles/k8s/istio/tasks/preflight.yml
+# Validate inputs before touching the cluster
+# ============================================================
+
+- name: Assert Istio configuration is valid
+  ansible.builtin.assert:
+    that:
+      - istio_enabled is boolean
+      - istio_state in ['present', 'absent']
+      - istio_chart_version | length > 0
+      - istio_chart_repo_url | length > 0
+      - istio_chart_repo_name | length > 0
+      - istio_base_chart_ref | length > 0
+      - istio_istiod_chart_ref | length > 0
+      - istio_gateway_chart_ref | length > 0
+      - istio_namespace | length > 0
+      - istio_base_release_name | length > 0
+      - istio_istiod_release_name | length > 0
+      - istio_base_release_name != istio_istiod_release_name
+      - istio_gateway_enabled is boolean
+      - istio_gateway_namespace | length > 0
+      - istio_gateway_release_name | length > 0
+      - >-
+        istio_gateway_namespace != istio_namespace or
+        (istio_gateway_release_name != istio_base_release_name and
+         istio_gateway_release_name != istio_istiod_release_name)
+      - istio_crd_names is sequence
+      - istio_crd_names is not string
+      - istio_mesh_config is mapping
+      - istio_sidecar_resources is mapping
+      - istio_istiod_resources is mapping
+      - istio_gateway_resources is mapping
+      - istio_gateway_service_type in ['LoadBalancer', 'NodePort', 'ClusterIP']
+      - istio_gateway_service_annotations is mapping
+      - istio_gateway_load_balancer_source_ranges is sequence
+      - istio_gateway_load_balancer_source_ranges is not string
+      - istio_gateway_external_traffic_policy in ['', 'Local', 'Cluster']
+      - >-
+        not ((istio_gateway_load_balancer_ip | length > 0) or
+             (istio_gateway_load_balancer_class | length > 0)) or
+        istio_gateway_service_type == 'LoadBalancer'
+      - >-
+        istio_gateway_http_port | int >= 1 and
+        istio_gateway_http_port | int <= 65535
+      - >-
+        istio_gateway_https_port | int >= 1 and
+        istio_gateway_https_port | int <= 65535
+      - istio_gateway_replica_count | int >= 1
+      - istio_gateway_autoscaling_enabled is boolean
+      - istio_atomic is boolean
+      - istio_wait is boolean
+      - istio_uninstall_delete_crds is boolean
+      - istio_uninstall_delete_namespace is boolean
+      - istio_uninstall_disable_hook is boolean
+      - istio_wait_retries | int >= 1
+      - istio_wait_delay | int >= 1
+      - istio_base_values is mapping
+      - istio_istiod_values is mapping
+      - istio_gateway_values is mapping
+    fail_msg: >
+      Invalid Istio configuration. Check state, pinned chart version, release
+      names, namespaces, CRD list, mesh/sidecar/istiod resources, and gateway
+      exposure settings.
+    quiet: true
+  tags: [preflight]
+
+# CRD names become readiness targets before istiod is deployed
+- name: Assert Istio CRD names are unique
+  ansible.builtin.assert:
+    that:
+      - istio_crd_names | length == istio_crd_names | unique | length
+    fail_msg: "Duplicate names detected in 'istio_crd_names'."
+    quiet: true
+  when: istio_crd_names | length > 0
+  tags: [preflight]
+
+# NodePorts must be in range, only used with LoadBalancer/NodePort services,
+# and must not collide
+- name: Assert Istio gateway node ports are valid
+  ansible.builtin.assert:
+    that:
+      - >-
+        (istio_gateway_http_node_port | string | length == 0) or
+        (istio_gateway_service_type in ['LoadBalancer', 'NodePort'] and
+         istio_gateway_http_node_port | int >= 30000 and
+         istio_gateway_http_node_port | int <= 32767)
+      - >-
+        (istio_gateway_https_node_port | string | length == 0) or
+        (istio_gateway_service_type in ['LoadBalancer', 'NodePort'] and
+         istio_gateway_https_node_port | int >= 30000 and
+         istio_gateway_https_node_port | int <= 32767)
+      - >-
+        (istio_gateway_http_node_port | string | length == 0) or
+        (istio_gateway_https_node_port | string | length == 0) or
+        (istio_gateway_http_node_port | int != istio_gateway_https_node_port | int)
+    fail_msg: >
+      Istio gateway node ports must be empty or integers in 30000-32767, only
+      set with LoadBalancer/NodePort service types, and distinct from each other.
+    quiet: true
+  tags: [preflight]

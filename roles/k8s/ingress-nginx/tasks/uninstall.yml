@@ -1,0 +1,66 @@
+---
+# ============================================================
+# roles/k8s/ingress-nginx/tasks/uninstall.yml
+# Remove Helm release, release secrets and namespace (idempotent)
+# ============================================================
+
+- name: Uninstall Ingress-NGINX Controller Helm release via helm_base
+  ansible.builtin.include_role:
+    name: "base/helm"  # noqa: role-name[path]
+  vars:
+    helm_base_release_name: "{{ ingress_nginx_release_name }}"
+    helm_base_namespace: "{{ ingress_nginx_namespace }}"
+    helm_base_state: "absent"
+    helm_base_kubeconfig: "{{ ingress_nginx_kubeconfig }}"
+    helm_base_context: "{{ ingress_nginx_kube_context }}"
+    helm_base_wait: "{{ ingress_nginx_wait }}"
+    helm_base_wait_timeout: "{{ ingress_nginx_wait_timeout }}"
+    helm_base_disable_hook: "{{ ingress_nginx_uninstall_disable_hook }}"
+  tags: [uninstall]
+
+# kubernetes.core.helm skips releases stuck in 'uninstalling'; purge leftover
+# release secrets so the next install starts clean
+- name: Read leftover Ingress-NGINX Helm release secrets
+  kubernetes.core.k8s_info:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ ingress_nginx_namespace }}"
+    label_selectors:
+      - "owner=helm"
+      - "name={{ ingress_nginx_release_name }}"
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  register: ingress_nginx_helm_secrets
+  failed_when: false
+  tags: [uninstall]
+
+- name: Delete leftover Ingress-NGINX Helm release secrets
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Secret
+    namespace: "{{ ingress_nginx_namespace }}"
+    name: "{{ item.metadata.name }}"
+    state: absent
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  loop: "{{ ingress_nginx_helm_secrets.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when: ingress_nginx_helm_secrets.resources | default([]) | length > 0
+  tags: [uninstall]
+
+# This chart ships no CRDs; cluster-scoped resources owned by the release
+# (IngressClass, ValidatingWebhookConfiguration, ClusterRole) are removed by
+# Helm uninstall above.
+- name: Delete Ingress-NGINX namespace
+  kubernetes.core.k8s:
+    api_version: v1
+    kind: Namespace
+    name: "{{ ingress_nginx_namespace }}"
+    state: absent
+    wait: true
+    wait_timeout: 300
+    kubeconfig: "{{ ingress_nginx_kubeconfig if ingress_nginx_kubeconfig | length > 0 else omit }}"
+    context: "{{ ingress_nginx_kube_context if ingress_nginx_kube_context | length > 0 else omit }}"
+  when: ingress_nginx_uninstall_delete_namespace | bool
+  tags: [uninstall]

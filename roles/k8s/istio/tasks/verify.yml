@@ -1,0 +1,203 @@
+---
+# ============================================================
+# roles/k8s/istio/tasks/verify.yml
+# Confirm CRDs, istiod, webhooks and optional ingress gateway are ready
+# ============================================================
+
+- name: Read all cluster CRDs
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_all_crds_result
+  tags: [verify, crds]
+
+- name: Collect existing CRD names
+  ansible.builtin.set_fact:
+    istio_existing_crd_names: >-
+      {{ istio_all_crds_result.resources | default([])
+         | map(attribute='metadata.name') | list }}
+  tags: [verify, crds]
+
+- name: Assert all Istio CRDs exist
+  ansible.builtin.assert:
+    that:
+      - istio_existing_crd_names is superset(istio_crd_names)
+    fail_msg: >
+      One or more Istio CRDs are missing. Ensure the '{{ istio_base_chart_ref }}'
+      chart was installed successfully.
+    quiet: true
+  when: istio_crd_names | length > 0
+  tags: [verify, crds]
+
+- name: Read istiod Deployment
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: istiod
+    namespace: "{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_istiod_deployment_result
+  tags: [verify]
+
+- name: Assert istiod Deployment is ready
+  ansible.builtin.assert:
+    that:
+      - istio_istiod_deployment_result.resources | default([]) | length > 0
+      - (istio_istiod_deployment_result.resources[0].status.availableReplicas | default(0)) >= 1
+      - >-
+        (istio_istiod_deployment_result.resources[0].status.availableReplicas | default(0))
+        == (istio_istiod_deployment_result.resources[0].status.replicas | default(0))
+    fail_msg: >
+      Deployment 'istiod' was not found or is not fully available in namespace
+      '{{ istio_namespace }}'.
+    quiet: true
+  tags: [verify]
+
+- name: Read istiod Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: istiod
+    namespace: "{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_istiod_service_result
+  tags: [verify]
+
+- name: Assert istiod Service exists
+  ansible.builtin.assert:
+    that:
+      - istio_istiod_service_result.resources | default([]) | length > 0
+    fail_msg: >
+      Service 'istiod' was not found in namespace '{{ istio_namespace }}'.
+    quiet: true
+  tags: [verify]
+
+# --- Webhook verification ------------------------------------
+- name: Read Istio sidecar injector MutatingWebhookConfiguration
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: MutatingWebhookConfiguration
+    name: istio-sidecar-injector
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_injector_webhook_result
+  tags: [verify, webhook]
+
+- name: Assert Istio sidecar injector webhook is ready
+  ansible.builtin.assert:
+    that:
+      - istio_injector_webhook_result.resources | default([]) | length > 0
+      - >-
+        (istio_injector_webhook_result.resources[0].webhooks | default([])) | length > 0
+      - >-
+        ((istio_injector_webhook_result.resources[0].webhooks[0].clientConfig.caBundle
+          | default('')) | length) > 0
+    fail_msg: >
+      MutatingWebhookConfiguration 'istio-sidecar-injector' was not found or its
+      CA bundle has not been patched by istiod.
+    quiet: true
+  tags: [verify, webhook]
+
+- name: Read Istio validation ValidatingWebhookConfiguration
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: "istio-validator-{{ istio_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_validator_webhook_result
+  tags: [verify, webhook]
+
+- name: Assert Istio validation webhook is ready
+  ansible.builtin.assert:
+    that:
+      - istio_validator_webhook_result.resources | default([]) | length > 0
+      - >-
+        (istio_validator_webhook_result.resources[0].webhooks | default([])) | length > 0
+      - >-
+        ((istio_validator_webhook_result.resources[0].webhooks[0].clientConfig.caBundle
+          | default('')) | length) > 0
+    fail_msg: >
+      ValidatingWebhookConfiguration 'istio-validator-{{ istio_namespace }}' was
+      not found or its CA bundle has not been patched by istiod.
+    quiet: true
+  tags: [verify, webhook]
+
+- name: Read Istio default validator ValidatingWebhookConfiguration
+  kubernetes.core.k8s_info:
+    api_version: admissionregistration.k8s.io/v1
+    kind: ValidatingWebhookConfiguration
+    name: istiod-default-validator
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_default_validator_result
+  tags: [verify, webhook]
+
+- name: Assert Istio default validator webhook is ready
+  ansible.builtin.assert:
+    that:
+      - istio_default_validator_result.resources | default([]) | length > 0
+      - >-
+        (istio_default_validator_result.resources[0].webhooks | default([])) | length > 0
+      - >-
+        ((istio_default_validator_result.resources[0].webhooks[0].clientConfig.caBundle
+          | default('')) | length) > 0
+    fail_msg: >
+      ValidatingWebhookConfiguration 'istiod-default-validator' was not found or
+      its CA bundle has not been patched by istiod.
+    quiet: true
+  tags: [verify, webhook]
+
+# --- Optional ingress gateway verification -------------------
+- name: Read Istio ingress gateway Deployment
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: "{{ istio_gateway_release_name }}"
+    namespace: "{{ istio_gateway_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_gateway_deployment_result
+  when: istio_gateway_enabled | bool
+  tags: [verify, gateway]
+
+- name: Assert Istio ingress gateway Deployment is ready
+  ansible.builtin.assert:
+    that:
+      - istio_gateway_deployment_result.resources | default([]) | length > 0
+      - (istio_gateway_deployment_result.resources[0].status.availableReplicas | default(0)) >= 1
+      - >-
+        (istio_gateway_deployment_result.resources[0].status.availableReplicas | default(0))
+        == (istio_gateway_deployment_result.resources[0].status.replicas | default(0))
+    fail_msg: >
+      Deployment '{{ istio_gateway_release_name }}' was not found or is not fully
+      available in namespace '{{ istio_gateway_namespace }}'.
+    quiet: true
+  when: istio_gateway_enabled | bool
+  tags: [verify, gateway]
+
+- name: Read Istio ingress gateway Service
+  kubernetes.core.k8s_info:
+    kind: Service
+    name: "{{ istio_gateway_release_name }}"
+    namespace: "{{ istio_gateway_namespace }}"
+    kubeconfig: "{{ istio_kubeconfig if istio_kubeconfig | length > 0 else omit }}"
+    context: "{{ istio_kube_context if istio_kube_context | length > 0 else omit }}"
+  register: istio_gateway_service_result
+  when: istio_gateway_enabled | bool
+  tags: [verify, gateway]
+
+- name: Assert Istio ingress gateway Service exists with expected type
+  ansible.builtin.assert:
+    that:
+      - istio_gateway_service_result.resources | default([]) | length > 0
+      - >-
+        (istio_gateway_service_result.resources[0].spec.type | default(''))
+        == istio_gateway_service_type
+    fail_msg: >
+      Service '{{ istio_gateway_release_name }}' was not found or its type does
+      not match '{{ istio_gateway_service_type }}'.
+    quiet: true
+  when: istio_gateway_enabled | bool
+  tags: [verify, gateway]
